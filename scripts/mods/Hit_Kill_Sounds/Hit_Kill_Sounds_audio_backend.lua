@@ -281,18 +281,23 @@ local function active_limit_for_group(group)
     return MAX_ACTIVE_KILL_VOICES
 end
 
-local function find_active_victim(group, priority)
+local function find_active_victim(group, priority, allow_same_priority, allow_oldest_in_group)
     local victim_index = nil
     local victim_priority = -1
     local victim_started_at = math.huge
 
     for i, voice in ipairs(active_voices) do
-        if (not group or sound_group(voice.sound_kind) == group) and voice.priority > priority then
-            if voice.priority > victim_priority or
-                voice.priority == victim_priority and voice.started_at < victim_started_at then
-                victim_index = i
-                victim_priority = voice.priority
-                victim_started_at = voice.started_at
+        if not group or sound_group(voice.sound_kind) == group then
+            local eligible = voice.priority > priority
+                or (allow_same_priority and voice.priority == priority)
+                or allow_oldest_in_group
+            if eligible then
+                if voice.priority > victim_priority or
+                    voice.priority == victim_priority and voice.started_at < victim_started_at then
+                    victim_index = i
+                    victim_priority = voice.priority
+                    victim_started_at = voice.started_at
+                end
             end
         end
     end
@@ -306,7 +311,10 @@ local function make_voice_room(request)
     local group_limit = active_limit_for_group(group)
 
     if group_count >= group_limit then
-        local victim_index = find_active_victim(group, request.priority)
+        -- 同组满槽时平滑淡出最老声道（voice stealing）：
+        -- hit 组优先淘汰更低/同优先级最老声道，必要时兜底组内最老，避免热熔枪等高频武器断音；
+        -- kill 组允许淘汰更低或同优先级最老，同时保护 Boss/爆头/连杀语音不被普通击杀切断。
+        local victim_index = find_active_victim(group, request.priority, true, group == "hit")
 
         if not victim_index then
             return false, "capacity"
@@ -316,7 +324,7 @@ local function make_voice_room(request)
     end
 
     if #active_voices >= MAX_ACTIVE_VOICES then
-        local victim_index = find_active_victim(nil, request.priority)
+        local victim_index = find_active_victim(nil, request.priority, false, false)
 
         if not victim_index then
             return false, "capacity"
@@ -574,7 +582,7 @@ AudioBackend.enqueue = function(path, track_id, volume, priority, sound_kind, re
         local victim_index = find_pending_victim()
         local victim = victim_index and pending_queue[victim_index]
 
-        if not victim or victim.priority <= request.priority then
+        if not victim or victim.priority < request.priority then
             statistics.dropped = statistics.dropped + 1
             statistics.dropped_queue_full = statistics.dropped_queue_full + 1
             return false

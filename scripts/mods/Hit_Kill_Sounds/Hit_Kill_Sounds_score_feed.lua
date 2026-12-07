@@ -370,7 +370,8 @@ function ScoreFeed.add_kill(breed, is_headshot, streak_count, extra_context)
     local enemy_tier = "normal"
     local tags = breed and breed.tags or {}
     local is_boss = breed and (breed.is_boss == true or breed.boss == true or
-        tags.monster == true or tags.captain == true)
+        tags.monster == true or tags.captain == true or
+        tags.cultist_captain == true or tags.lord == true)
     local is_special = breed and (breed.special == true or tags.special == true)
     local is_elite = breed and (breed.elite == true or tags.elite == true)
 

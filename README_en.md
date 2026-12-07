@@ -2,7 +2,7 @@
 
 [English](README_en.md) | [简体中文](README.md)
 
-**Current version: v1.5.8**
+**Current version: v1.5.9**
 
 Adds multi-game **hit and kill sounds**, **kill icon & banner HUDs** (BFV / BF1 / CF / Valorant), a **Battlefield 4-style text kill feed and score tally**, **custom audio packs (UserAudio)**, and **custom Mourningstar hub BGM** to Warhammer 40,000: Darktide.
 
@@ -81,7 +81,7 @@ Recreates Battlefield V's horizontal kill-icon queue and centered 3-tier score f
 
 Recreates Battlefield 1's iconic lower-center dual-box kill banner with three `256×256` luminance-normalized pure-white Lanczos-3 textures (classic skull & crossbones, cracked headshot skull, and an 8-tooth rotating Boss gear) for lossless custom RGB tinting.
 
-- **Dual-box banner & all-class kill attribution**: A darker square icon box on the left (with a side status accent bar) pairs seamlessly with a dynamically sized info box on the right displaying the localized victim name, kill method, and right-hand value (defaults to BF1 classic kill score; switchable to target max health, killing blow damage, or hidden). Kill attribution routes by exact `damage_profile` across melee/ranged weapons, weapon-specific explosions (Rumbler, Bolters, Plasma, Force Staffs, Power Mauls, etc.), all classes' blitzes and combat abilities (resolved via native `ArchetypeTalents` localization), DoT types (Bleed/Burn/Soulblaze/Toxin/Electrocution/Corruption), environmental barrels, and Cyber-Mastiff/Servo-Skull companions.
+- **Dual-box banner & all-class kill attribution**: A darker square icon box on the left (with a side status accent bar) pairs seamlessly with a dynamically sized info box on the right displaying the localized victim name, kill method, and right-hand value (defaults to BF1 classic kill score; switchable to target max health, killing blow damage, or hidden). Kill attribution routes by exact `damage_profile` across melee/ranged weapons, weapon-specific explosions (Rumbler, Bolters, Plasma, Force Staffs, Power Mauls, etc.), all classes' blitzes and combat abilities (resolved via native `ArchetypeTalents` localization), DoT types (Bleed/Burn/Soulblaze/Toxin/Electrocution/Corruption/Holy), environmental barrels, and Cyber-Mastiff/Servo-Skull companions.
 - **Authentic BF1 kinetics & horde-safe priority queue**: Recreates Battlefield 1's signature **vertical center-outward unfold** (`0.13s` `EaseOutQuart`) and **vertical center-inward collapse** (`0.20s`, with font sizes and row spacing compressing into the centerline alongside the card without overflowing, plus smooth mid-exit reopen on chained kills). Right after opening (and on multi-kill refreshes), a **unified 45° left-to-right light sweep** glides cleanly across the entire card—emblem, divider, victim name, weapon, and score—analytically clipped to the card edges at a true 45° angle regardless of banner width and pixel-locked to 3 silhouette-masked emblem sheen atlases with adaptive contrast for pure-white/gold/custom colors (transparent `icon_only` mode automatically shows emblem-silhouette sheen only). Includes headshot two-stage slam with warm-white glow, Boss 8-tooth gear vertical unfold followed by `45°` spin settle and `1.35x` extended hold, plus a cap-4 priority short queue (`Boss > Special > Elite > Headshot > Normal`) that merges rapid low-tier horde kills into an `xN` badge while supporting urgent preemption (`0.08s`) and Boss hold protection (`0.65s`).
 - **Customization**: Full Kill Banner / Icon Box Only modes, victim color mode (Classic BF1 Red or enemy tier), Boss gear toggle, banner background opacity, Normal/Headshot/Boss RGB sliders, plus BFV-aligned opacity, horizontal/vertical position, size (`0.5–2.0x`), and display duration (`1.0–4.5s`).
 
@@ -147,8 +147,8 @@ Notes: `→ normal` falls back to that source's normal pool for headshots; `—`
 
 ```text
 UserAudio/
-├─ README_自定义音频.txt      Chinese plain-text guide (v1.5.8)
-├─ README_Custom_Audio.txt  English plain-text guide (v1.5.8)
+├─ README_自定义音频.txt      Chinese plain-text guide (v1.5.9)
+├─ README_Custom_Audio.txt  English plain-text guide (v1.5.9)
 ├─ BGM/
 │  └─ tracks.txt            BGM playlist (comments only by default)
 ├─ Hit/
@@ -257,7 +257,7 @@ Leaving the hub, starting a mission, disabling BGM/master switches, or unloading
 
 - **Dependencies**: Audio uses **SimpleAudio** and icons use **SimpleAssets**. The legacy HTTP player remains only as an SFX compatibility fallback; release packages with SimpleAudio + SimpleAssets do not need `bin/`. Hub BGM always uses SimpleAudio.
 - **Concurrency & queue**: HKS caps its own short-sound concurrency at 5 hit, 5 kill, and 10 total active voices (pending queue 10, max wait `0.12s`, up to 2 dispatches per frame, `0.03s` min interval) without limiting SimpleAudio globally or BGM.
-- **v1.5.8 validation**: New `Hit_Kill_Sounds_bf5_text.lua` and all modified Lua files (`Hit_Kill_Sounds_hud.lua`, `Hit_Kill_Sounds_bf1_hud.lua`, `Hit_Kill_Sounds_assets_backend.lua`, `Hit_Kill_Sounds.lua`, `Hit_Kill_Sounds_data.lua`, `Hit_Kill_Sounds_localization.lua`, `Hit_Kill_Sounds_events.lua`) pass `luacheck` with 0 errors and 0 new warnings plus a full-mod LuaJIT 60-upvalue safety audit across all 17 Lua files; alpha-preserving single-ring morph math, fractional Boss hit-score accumulation, BF1 full-card 45° collinear sheen & exit text compression curves, and screen-edge clamp bounds are verified alongside in-game BFV and BF1 testing.
+- **v1.5.9 validation**: Audited against the full Darktide 1.14.0 release Lua source; all modified Lua files (`Hit_Kill_Sounds.lua`, `Hit_Kill_Sounds_events.lua`, `Hit_Kill_Sounds_audio_backend.lua`, `Hit_Kill_Sounds_score_feed.lua`, `Hit_Kill_Sounds_localization.lua`) and all 17 Lua files pass `luacheck` with 0 errors and 0 warnings with zero new module-level upvalues in `Hit_Kill_Sounds_events.lua`; regression-tested in-game on Darktide 1.14.0 across existing classes and weapons (Dauntless class adaptations verified against 1.14.0 source).
 
 ---
 
@@ -287,6 +287,17 @@ This Mod is provided for educational and personal use. Before replacing, sharing
 
 ## Changelog
 
+### v1.5.9
+
+- **Darktide 1.14.0 major update compatibility (backward-compatible with earlier patches)**:
+  - **New Dauntless class abilities & Holy DoT support**: Added exact kill attribution in `Hit_Kill_Sounds_events.lua` for Dauntless blitzes (`holy_grenade_explosion`, `holy_grenade_explosion_close`, `dauntless_whip`, `dauntless_whip_flay`, `dauntless_whip_electrocution`) and combat abilities (`hordes_dauntless_banner_ogryn_instakill`, `dauntless_buff_drone`, `hordes_buff_dauntless_prayer_explodes_on_expire`), and registered `dauntless_whip_electrocution` as an electrocution DoT; added nil-guarded Holy DoT (`damage_types.holy` / `dauntless_holy_damage`) detection and localization (`bf1_weapon_dot_holy`: `Holy` / `神圣`); hardened `get_ability_display_name_map()` to skip `is_dummy_ability` entries and deterministically prioritize base talents over `_upgraded`/`_improved` variants.
+  - **New weapon direct-hit DoT misclassification fixes**: Added all four Flamer Pistol direct-hit profiles (`default_flamer_pistol_assault*`) and the Combat Sword & Shield perfect-block proc (`dauntless_holy_stun`) to `NON_DOT_DAMAGE_PROFILES` so disabling DoT hit sounds never suppresses direct hits; mapped `dauntless_holy_stun` to `slot_primary` for accurate weapon kill attribution.
+  - **Native Wwise hit-muting fixes**: Added `play_indicator_perfect_block` to `NON_HIT_WWISE_FAMILIES` so muting native hit sounds no longer mutes the perfect-block audio cue; added `play_crossbow_p1_impact_special` and `play_ability_dauntless_whip_impact` exact events plus previously unmuted hit families (`play_crowbar_hit`, `play_saw_hit`, `play_psyker_throwing_knife_hit`, `play_combat_weapon_shovel_hit`, `play_shovel_ogryn_hit`).
+- **High-fire-rate weapon hit-sound voice stealing fix**: Fixed `Hit_Kill_Sounds_audio_backend.lua` dropping same-priority hits whenever the 5-voice hit cap was saturated by trailing tails (causing rapid-tick weapons such as the Melta Gun to play the first few hits and go temporarily silent). Active voice eviction now smoothly fades out (`25ms`) the oldest voice within the group (`hit` prefers lower/equal priority oldest and falls back to oldest hit voice; `kill` allows lower/equal priority replacement while protecting Boss/headshot/streak voices from normal kills), and a full pending queue now replaces the oldest same-priority entry instead of dropping the newest hit.
+- **Stability & Boss detection consistency**:
+  - Added `filter_supported_visibility_groups()` to the `UIHud.init` hook in `Hit_Kill_Sounds.lua` so registered HUD elements only reference visibility groups present in the active game mode, preventing `UIHud._verify_elements` crashes on future group changes.
+  - Unified Boss detection across `Hit_Kill_Sounds_events.lua` (target filtering, BFV/BF1, and CF Boss routing) and `Hit_Kill_Sounds_score_feed.lua` (BF4 feed) to include `tags.cultist_captain` and `tags.lord`; hardened `resolve_victim_name` to handle table-form `breed.display_name`.
+
 ### v1.5.8
 
 - **Battlefield V (BFV) kill icon animation overhaul**:
@@ -302,6 +313,9 @@ This Mod is provided for educational and personal use. Before replacing, sharing
 - **Darktide UI optimizations & cross-match leak fix**: Eliminated per-frame Lua table allocations in `Hit_Kill_Sounds_hud.lua`, gated `_update_scenegraph` to dirty frames only, unified 3-state async texture loading (with `on_settled` callback & `is_ok` check in `Hit_Kill_Sounds_assets_backend.lua`) plus `destroy` & hub cleanup across both BFV and BF1, and consolidated BF1 constants into a `CFG` table to stay well within LuaJIT's 60-upvalue per-function limit; fixed `HKS.on_game_state_changed` to handle Darktide's real state names (`StateGameplay` / `GameplayStateRun` / `StateLoading` / `StateVictoryDefeat` / `StateGameScore`, etc.) and added `clear_kill_state()` to `HKS.on_disabled`, preventing leftover kill text from carrying over into the next mission.
 - **Cross-type weapon special attack kill attribution fix (shared by BF1 / BF4 / BF5)**: Fixed `resolve_kill_weapon_name` in `Hit_Kill_Sounds_events.lua` unconditionally overriding the weapon slot based solely on `attack_type`—kills now first match `damage_profile.name` directly against the equipped primary and secondary `weapon_template`s (weak-key cached across `actions`, `shotshell`, `hit_scan_template`, `projectile_template`, `explosion_template`, and `weapon_special_tweak_data`), with fallback preserving the active weapon slot when inconclusive. Fixes ranged weapons' melee special attacks (e.g. Double-Barreled Shotgun bash, bayonets, Ogryn Grenadier Gauntlet melee punches, Force Staff/Bolter bashes) displaying the melee weapon in kill text, while also handling melee weapons' non-melee specials (Dual Shivs throw, Blaze Force Greatsword warp slash, Shock Maul/Shield `weapon_shout`) and quick weapon-swaps after firing.
 
+<details>
+<summary>Expand older version history (v1.5.7 – v0.9)</summary>
+
 ### v1.5.7
 
 - **Battlefield 1 (BF1) kill icon style & dual-box kill banner HUD**: Added `Hit_Kill_Sounds_bf1_hud.lua` and three `256×256` luminance-normalized pure-white Lanczos-3 textures (`BF1/kill_default.png`, `BF1/kill_headshot.png`, `BF1/kill_boss.png`) for lossless custom RGB tinting; implemented elastic icon-box pop-in + horizontal info-box reveal, headshot two-stage slam with warm-white flash and glow, Boss 8-tooth gear `45°` spin with `1.35x` extended hold, a cap-4 high-value priority queue (`Boss > Special > Elite > Headshot > Normal`) with `xN` horde merging and Boss hold protection, plus Full Banner / Icon Only modes and full BFV-aligned customization.
@@ -312,9 +326,6 @@ This Mod is provided for educational and personal use. Before replacing, sharing
   - Decoupled from `killstreak_enabled`: runs standalone when killstreak is off (omitting `MULTI KILL` rows), with tally hold driven directly by `bf4_feed_duration`.
 - **Accurate all-class blitz & combat ability kill attribution (shared by BF1 & BF4)**: Built a native `ArchetypeTalents` ability-name lookup in `Hit_Kill_Sounds_events.lua` and routed kill attribution by exact `damage_profile.name` across all classes' grenades/blitzes, combat abilities, weapon-specific explosions (Bolters, Rumbler, Plasma, Force Staffs, Power Mauls, etc.), and map barrels—fixing grenade and ability kills showing the currently held or equipped ranged weapon.
 - **Backend & documentation updates**: Added `load_bf1_icons` and optional BFV `kill_boss.png` loading to `Hit_Kill_Sounds_assets_backend.lua`; refreshed both README files and bumped both `UserAudio` plain-text guides to `v1.5.7`.
-
-<details>
-<summary>Expand older version history (v1.5.6 – v0.9)</summary>
 
 ### v1.5.6
 
