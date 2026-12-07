@@ -112,6 +112,12 @@ local BLITZ_DAMAGE_PROFILES = {
     cryptic_arc_grenade_shock_damage = "arc_grenade",
     force_field_explosion_damage = "cryptic_force_field",
     force_field_chain_jump_damage = "cryptic_force_field",
+    -- Dauntless
+    holy_grenade_explosion = "dauntless_holy_grenade",
+    holy_grenade_explosion_close = "dauntless_holy_grenade",
+    dauntless_whip = "dauntless_whip",
+    dauntless_whip_flay = "dauntless_whip",
+    dauntless_whip_electrocution = "dauntless_whip",
 }
 
 local COMBAT_ABILITY_DAMAGE_PROFILES = {
@@ -146,6 +152,10 @@ local COMBAT_ABILITY_DAMAGE_PROFILES = {
     chordclaw_stab_bleed = "cryptic_chordclaw",
     chordclaw_sticky = "cryptic_chordclaw",
     chordclaw_sticky_dodge = "cryptic_chordclaw",
+    -- Dauntless
+    hordes_dauntless_banner_ogryn_instakill = "dauntless_banner",
+    dauntless_buff_drone = "dauntless_buff_drone",
+    hordes_buff_dauntless_prayer_explodes_on_expire = "dauntless_prayer",
 }
 
 local WEAPON_EXPLOSION_SLOT_BY_PROFILE = {
@@ -197,6 +207,7 @@ local WEAPON_EXPLOSION_SLOT_BY_PROFILE = {
     powersword_explosion = "slot_primary",
     powersword_explosion_outer = "slot_primary",
     trait_powersword_2h_p1_trade_overheat_lockout_for_damage = "slot_primary",
+    dauntless_holy_stun = "slot_primary",
 }
 
 local PROP_EXPLOSION_PROFILES = {
@@ -227,6 +238,7 @@ local function get_ability_display_name_map()
     end
 
     local map = {}
+    local priorities = {}
     local ok, archetype_talents = pcall(require, "scripts/settings/ability/archetype_talents/archetype_talents")
     if ok and type(archetype_talents) == "table" then
         for _, talents in pairs(archetype_talents) do
@@ -237,9 +249,19 @@ local function get_ability_display_name_map()
                     local ability_name = type(ability) == "table" and ability.name
                     local display_name = type(talent) == "table" and talent.display_name
                     if type(ability_name) == "string" and type(display_name) == "string" and
+                        talent.is_dummy_ability ~= true and
                         string.sub(display_name, 1, 4) == "loc_" then
-                        if not map[ability_name] or talent_name == ability_name then
+                        local priority = 2
+                        if talent_name == ability_name then
+                            priority = 3
+                        elseif type(talent_name) == "string" and
+                            (string.find(talent_name, "_upgraded", 1, true) or
+                                string.find(talent_name, "_improved", 1, true)) then
+                            priority = 1
+                        end
+                        if not priorities[ability_name] or priority > priorities[ability_name] then
                             map[ability_name] = display_name
+                            priorities[ability_name] = priority
                         end
                     end
                 end
@@ -261,6 +283,9 @@ local DOT_DAMAGE_TYPES = {
     [damage_types.grimoire] = true,
     [damage_types.warpfire] = true,
 }
+if damage_types.holy then
+    DOT_DAMAGE_TYPES[damage_types.holy] = true
+end
 
 local ELECTROCUTION_DOT_PROFILES = {
     shock_grenade_stun_interval = true,
@@ -276,6 +301,7 @@ local ELECTROCUTION_DOT_PROFILES = {
     cryptic_arc_shock_damage = true,
     cryptic_discharge_weapon_shock = true,
     broker_toxin_stacks_stun_interval = true,
+    dauntless_whip_electrocution = true,
 }
 
 -- 通用 tick 的运行时 damage_type 未必写回 profile，按 1.13.2 源码补充精确名称。
@@ -303,6 +329,7 @@ local GENERIC_DOT_PROFILES = {
     toxic_gas = true,
     toxic_gas_mutator = true,
     cultist_grenadier_gas = true,
+    dauntless_holy_damage = true,
 }
 
 local NON_DOT_DAMAGE_PROFILES = {
@@ -312,9 +339,14 @@ local NON_DOT_DAMAGE_PROFILES = {
     chain_lightning_killing_blow = true,
     default_flamer_assault = true,
     default_flamer_assault_burst = true,
+    default_flamer_pistol_assault = true,
+    default_flamer_pistol_assault_double = true,
+    default_flamer_pistol_assault_burst = true,
+    default_flamer_pistol_assault_burst_double = true,
     default_warpfire_assault = true,
     default_warpfire_assault_burst = true,
     shockmaul_shield_stun_interval_damage = true,
+    dauntless_holy_stun = true,
 }
 
 local VALID_HIT_RESULTS = {
@@ -358,7 +390,9 @@ local function is_target_valid(breed_or_nil, target_setting)
     elseif target_setting == "special" then
         return tags.special == true
     elseif target_setting == "elite_special_boss" then
-        return tags.elite == true or tags.special == true or tags.monster == true or tags.captain == true or breed_or_nil.is_boss == true
+        return tags.elite == true or tags.special == true or tags.monster == true or
+            tags.captain == true or tags.cultist_captain == true or
+            tags.lord == true or breed_or_nil.is_boss == true
     end
 
     return true
@@ -842,6 +876,11 @@ local HIT_WWISE_FAMILIES = {
     "play_power_sword_hit",
     "play_arc_maul_hit",
     "play_powermaul_1h_hit",
+    "play_crowbar_hit",
+    "play_saw_hit",
+    "play_psyker_throwing_knife_hit",
+    "play_combat_weapon_shovel_hit",
+    "play_shovel_ogryn_hit",
     "play_psyker_chain_lightning_hit", -- 仅开始事件，不拦截 stop 事件。
 }
 local HIT_WWISE_EXACT_EVENTS = {
@@ -858,6 +897,8 @@ local HIT_WWISE_EXACT_EVENTS = {
     ["play_powermaul_1h_stuck_impact"] = true,
     ["play_powermaul_1h_stuck_impact_died"] = true,
     ["play_psyker_lightning_bolt_impact_death"] = true,
+    ["play_crossbow_p1_impact_special"] = true,
+    ["play_ability_dauntless_whip_impact"] = true,
 }
 local KILL_WWISE_EXACT_EVENTS = {
     play_minion_killed = true,
@@ -876,6 +917,8 @@ local NON_HIT_WWISE_FAMILIES = {
     "play_indicator_backstab",
     -- player_character_sound_event_aliases.lua 的 sfx_swing_critical 是挥击动作，不是命中。
     "play_indicator_crit_melee_swing",
+    -- player_character_sound_event_aliases.lua：完美格挡反馈不是命中音效。
+    "play_indicator_perfect_block",
 }
 
 local hit_events_silenced = false
@@ -1560,7 +1603,8 @@ local function is_boss_target(breed_or_nil)
     end
     local tags = breed_or_nil.tags or {}
     return breed_or_nil.is_boss == true or breed_or_nil.boss == true or
-        tags.monster == true or tags.captain == true
+        tags.monster == true or tags.captain == true or
+        tags.cultist_captain == true or tags.lord == true
 end
 
 local function resolve_bf1_dot_weapon_name(damage_profile)
@@ -1568,6 +1612,9 @@ local function resolve_bf1_dot_weapon_name(damage_profile)
     local damage_type = damage_profile and damage_profile.damage_type
     if ELECTROCUTION_DOT_PROFILES[profile_name] then
         return HKS:localize("bf1_weapon_dot_electrocution")
+    elseif (damage_types.holy ~= nil and damage_type == damage_types.holy) or
+        profile_name == "dauntless_holy_damage" then
+        return HKS:localize("bf1_weapon_dot_holy")
     elseif damage_type == damage_types.bleeding or profile_name == "bleeding" then
         return HKS:localize("bf1_weapon_dot_bleeding")
     elseif damage_type == damage_types.warpfire then
@@ -1755,8 +1802,11 @@ local function resolve_slot_weapon_name(visual_loadout_ext, slot_name)
 end
 
 local function resolve_victim_name(breed_or_nil)
-    return (breed_or_nil and safe_game_localize(breed_or_nil.display_name)) or
-        HKS:localize("bf1_fallback_enemy")
+    local display_name = breed_or_nil and breed_or_nil.display_name
+    if type(display_name) == "table" then
+        display_name = display_name[1]
+    end
+    return safe_game_localize(display_name) or HKS:localize("bf1_fallback_enemy")
 end
 
 local function get_equipped_ability_name(attacking_unit, ability_type)
@@ -2119,7 +2169,7 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         -- 本次 accept() 返回的序号，不再从其他输出或共享状态重新读取计数。
         local now = Managers.time:time("main")
         local killstreak_enabled = is_killstreak_enabled()
-        local is_boss = breed_or_nil and breed_or_nil.is_boss == true
+        local is_boss = is_boss_target(breed_or_nil)
 
         local killstreak_sound_style = HKS:get("killstreak_sound_style") or "off"
         if killstreak_sound_style == "off" and HKS:get("killstreak_sound_style_migrated") ~= true and
@@ -2236,7 +2286,7 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         end
 
         -- BF5 图标：仅当 CF / Valorant 图标未激活时（叠加 kill_icon_target_valid）
-        local is_bfv_boss = is_boss_target(breed_or_nil)
+        local is_bfv_boss = is_boss
         if HKS:get("kill_icon_style") == "BF5" and not cf_icon_active and not valorant_icon_active and
             kill_icon_target_valid and dot_icon_allowed and companion_kill_icon_allowed and
             HKS:get("kill_icon_enabled") and HKS.HitKillIconManager then

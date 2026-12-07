@@ -138,15 +138,44 @@ for _, hud_element in ipairs(hud_elements) do
     HKS:add_require_path(hud_element.filename)
 end
 
+local function filter_supported_visibility_groups(target_groups, available_groups)
+    if type(available_groups) ~= "table" then
+        return target_groups
+    end
+
+    local lookup = {}
+    local has_entries = false
+    for _, settings in ipairs(available_groups) do
+        if type(settings) == "table" and type(settings.name) == "string" then
+            lookup[settings.name] = true
+            has_entries = true
+        end
+    end
+
+    if not has_entries then
+        return target_groups
+    end
+
+    local filtered = {}
+    for _, group_name in ipairs(target_groups) do
+        if lookup[group_name] then
+            table.insert(filtered, group_name)
+        end
+    end
+
+    return filtered
+end
+
 -- Hook UIHud来添加HUD元素
 HKS:hook("UIHud", "init", function(func, self, elements, visibility_groups, params)
     for _, hud_element in ipairs(hud_elements) do
         if not table.find_by_key(elements, "class_name", hud_element.class_name) then
+            local target_groups = hud_element.visibility_groups or HUD_VISIBILITY_GROUPS
             table.insert(elements, {
                 class_name = hud_element.class_name,
                 filename = hud_element.filename,
                 use_hud_scale = true,
-                visibility_groups = hud_element.visibility_groups or HUD_VISIBILITY_GROUPS,
+                visibility_groups = filter_supported_visibility_groups(target_groups, visibility_groups),
             })
         end
     end

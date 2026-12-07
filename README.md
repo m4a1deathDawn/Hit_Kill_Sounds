@@ -2,7 +2,7 @@
 
 [English](README_en.md) | [简体中文](README.md)
 
-**当前版本：v1.5.8**
+**当前版本：v1.5.9**
 
 为《战锤 40,000：暗潮》提供多款经典 FPS 风格的**命中/击杀音效**、**击杀图标与战报 HUD**（BFV / BF1 / CF / Valorant）、**战地 4 风格文字击杀信息与计分**、**自定义音频包（UserAudio）**，以及**哀星号大厅自定义 BGM**。
 
@@ -81,7 +81,7 @@
 
 还原《战地 1》经典的屏幕中下方双格战报横幅，内置 3 张经 HSV 亮度归一化去色与预乘 Alpha 超采样生成的 `256×256` 纯白高清贴图（普通骷髅交叉骨、爆头裂颅骷髅、Boss 8 齿工业旋转齿轮），支持任意 RGB 无偏暗染色。
 
-- **双格战报与全职业击杀方式解析**：左侧正方形暗底图标框（含左缘状态色条）无缝贴合右侧自适应宽度信息框，展示本地化敌名、击杀方式与右侧大号数值（默认 BF1 经典击杀分值，可切换为目标最大生命值、致死伤害或隐藏）。击杀方式按 `damage_profile` 精确区分常规近战/远程武器、武器专属爆炸（榴弹炮/爆弹枪/等离子/法杖/动力锤等）、全职业闪击手雷与战斗技能（直接读取游戏原生 `ArchetypeTalents` 译名）、各类 DoT（流血/燃烧/灵火/毒素/电击/腐化）、环境油桶爆炸以及赛博猎犬/伺服颅骨同伴。
+- **双格战报与全职业击杀方式解析**：左侧正方形暗底图标框（含左缘状态色条）无缝贴合右侧自适应宽度信息框，展示本地化敌名、击杀方式与右侧大号数值（默认 BF1 经典击杀分值，可切换为目标最大生命值、致死伤害或隐藏）。击杀方式按 `damage_profile` 精确区分常规近战/远程武器、武器专属爆炸（榴弹炮/爆弹枪/等离子/法杖/动力锤等）、全职业闪击手雷与战斗技能（直接读取游戏原生 `ArchetypeTalents` 译名）、各类 DoT（流血/燃烧/灵火/毒素/电击/腐化/神圣）、环境油桶爆炸以及赛博猎犬/伺服颅骨同伴。
 - **原版风味动效与割草友好队列**：还原《战地 1》标志性的**水平中线上下纵向展开**（入场 `0.13s` `EaseOutQuart`）与**上下向中线纵向压缩收拢**（退场 `0.20s`，文字字号与行距随卡片高度同步压缩收敛、不溢出黑框，退场中途连杀可从当前开合度平滑重张）；张开定帧及连杀刷新后触发**整张卡片斜 45° 从左向右统一扫光**（解析裁剪严格锁在卡片边界内、动态宽横幅恒定 45° 角，并与 3 套轮廓遮罩扫光图集像素共线同步、纯白/金色/自定义颜色均具清晰金属光泽，`icon_only` 透明底时自动仅保留图标轮廓扫光）；搭配爆头二段重击闪白光晕、Boss 8 齿齿轮纯垂直展开后 `45°` 旋转定格与 `1.35x` 延长驻留；内置容量 4 的高价值优先短队列（`Boss > 专家 > 精英 > 爆头 > 普通`），同帧低阶杂兵自动合并显示 `xN` 角标，并支持高优紧急抢占（`0.08s`）与 Boss 防打断保护（`0.65s`）。
 - **可调参数**：完整战报横幅 / 仅图标框双模式、敌名配色（经典 BF1 红 / 按敌方阶层）、Boss 齿轮开关、底框不透明度、普通/爆头/Boss 三组 RGB，以及与 BFV 对齐的透明度、水平/垂直位置、大小（`0.5–2.0x`）与显示时长（`1.0–4.5s`）。
 
@@ -147,8 +147,8 @@
 
 ```text
 UserAudio/
-├─ README_自定义音频.txt      中文纯文本教程（v1.5.8）
-├─ README_Custom_Audio.txt  英文纯文本教程（v1.5.8）
+├─ README_自定义音频.txt      中文纯文本教程（v1.5.9）
+├─ README_Custom_Audio.txt  英文纯文本教程（v1.5.9）
 ├─ BGM/
 │  └─ tracks.txt            BGM 清单（默认仅含注释）
 ├─ Hit/
@@ -257,7 +257,7 @@ headshot|Kill/headshot/headshot_01.wav
 
 - **依赖后端**：音频默认使用 **SimpleAudio**，图标纹理默认使用 **SimpleAssets**；旧 HTTP 播放器仅保留作极端环境下的 SFX 兼容兜底，安装双前置后无需 `bin/` 目录。大厅 BGM 始终仅走 SimpleAudio。
 - **并发与队列**：HKS 短音效并发上限为命中 5、击杀 5、总量 10（待播队列 10，最大等待 0.12s，每帧最多派发 2 项，最小间隔 0.03s），不影响 SimpleAudio 全局或 BGM 播放。
-- **v1.5.8 校验状态**：新增 `Hit_Kill_Sounds_bf5_text.lua` 及全部改动 Lua 文件（`Hit_Kill_Sounds_hud.lua`、`Hit_Kill_Sounds_bf1_hud.lua`、`Hit_Kill_Sounds_assets_backend.lua`、`Hit_Kill_Sounds.lua`、`Hit_Kill_Sounds_data.lua`、`Hit_Kill_Sounds_localization.lua`、`Hit_Kill_Sounds_events.lua`）均通过 `luacheck` 静态校验（0 errors / 0 新增警告）与全项目 17 个 Lua 文件 LuaJIT 60 上值安全审计；已完成单环 Alpha 守恒交叉溶解、Boss 轻伤小数累加器、BF1 整卡 45° 共线扫光与退场文字压缩曲线验证，以及 BFV / BF1 新动效游戏内实测。
+- **v1.5.9 校验状态**：已完成暗潮 1.14.0 正式服源码全量核对；全部改动 Lua 文件（`Hit_Kill_Sounds.lua`、`Hit_Kill_Sounds_events.lua`、`Hit_Kill_Sounds_audio_backend.lua`、`Hit_Kill_Sounds_score_feed.lua`、`Hit_Kill_Sounds_localization.lua`）及全项目 17 个 Lua 文件均通过 `luacheck` 静态校验（0 errors / 0 warnings），且未新增 `Hit_Kill_Sounds_events.lua` 模块级 upvalue；已完成暗潮 1.14.0 正式服现有职业与武器实机回归测试（见习修女职业内容已按 1.14.0 源码完成适配）。
 
 ---
 
@@ -287,6 +287,17 @@ headshot|Kill/headshot/headshot_01.wav
 
 ## 更新日志
 
+### v1.5.9
+
+- **暗潮 1.14.0 大更新全面适配（兼顾旧版向下兼容）**：
+  - **新职业见习修女（`dauntless`）技能与神圣 DoT 适配**：在 `Hit_Kill_Sounds_events.lua` 中补充圣水手雷（`holy_grenade_explosion` / `holy_grenade_explosion_close`）、鞭笞（`dauntless_whip` / `dauntless_whip_flay` / `dauntless_whip_electrocution`）及战技（`hordes_dauntless_banner_ogryn_instakill`、`dauntless_buff_drone`、`hordes_buff_dauntless_prayer_explodes_on_expire`）精确击杀归属，并将 `dauntless_whip_electrocution` 接入电击 DoT 判定；新增神圣（`holy` / `dauntless_holy_damage`）DoT 识别与中英文本地化（`bf1_weapon_dot_holy`：`神圣` / `Holy`，带 nil 守卫以兼容旧版本）；优化 `get_ability_display_name_map()`，跳过 `is_dummy_ability` 并按确定性优先级解析基础与升级天赋，消除同名能力映射竞态。
+  - **新武器直击 DoT 误判修复**：将喷火手枪 4 个直击伤害配置（`default_flamer_pistol_assault*`）与剑盾完美格挡特性（`dauntless_holy_stun`）加入 `NON_DOT_DAMAGE_PROFILES`，避免关闭命中 DoT 音效时误吞正常直击反馈；同时为 `dauntless_holy_stun` 补齐 `slot_primary` 主武器击杀归属。
+  - **原生 Wwise 命中静音精准修复**：将 `play_indicator_perfect_block` 加入 `NON_HIT_WWISE_FAMILIES`，修复关闭原生命中音时误静音剑盾完美格挡提示音的问题；新增 `play_crossbow_p1_impact_special` 与 `play_ability_dauntless_whip_impact` 精确静音事件，并补齐撬棍、电锯、灵能者飞刀、工兵铲与欧格林铲（`play_crowbar_hit` / `play_saw_hit` / `play_psyker_throwing_knife_hit` / `play_combat_weapon_shovel_hit` / `play_shovel_ogryn_hit`）原生命中音漏拦截家族。
+- **高频武器命中音效声道窃取修复**：修复 `Hit_Kill_Sounds_audio_backend.lua` 中活跃声道达到上限（命中 5 / 击杀 5）时仅允许更高优先级顶替、导致热熔枪等高频连射武器在播完前 5 声后因旧尾音占位而短暂断音的问题；改为同组满槽时以 `25ms` 平滑淡出最老声道（`hit` 组优先淘汰低/同优先级最老声道并兜底组内最老，`kill` 组允许同优先级替换同时保护 Boss/爆头/连杀语音不被普通击杀切断），且待播队列满载时同优先级保留最新请求。
+- **稳定性与 Boss 判定统一加固**：
+  - 在 `Hit_Kill_Sounds.lua` 的 `UIHud.init` Hook 中新增 `filter_supported_visibility_groups()`，按当前模式实际支持的可见性分组过滤注册，防止未来版本或特殊模式删改分组导致 HUD 初始化崩溃。
+  - 统一 `Hit_Kill_Sounds_events.lua`（目标筛选、BFV/BF1、CF Boss 分流）与 `Hit_Kill_Sounds_score_feed.lua`（BF4 计分）的 Boss 判定逻辑，补齐 `tags.cultist_captain` 与 `tags.lord` 标签；`resolve_victim_name` 新增数组形态 `breed.display_name` 兼容防护。
+
 ### v1.5.8
 
 - **战地 5（BFV）击杀图标动画全面升级**：
@@ -302,6 +313,9 @@ headshot|Kill/headshot/headshot_01.wav
 - **暗潮 UI 工程优化与跨局残留修复**：`Hit_Kill_Sounds_hud.lua` 全程改为原地修改 `style` 零每帧表分配、按需置位 `_update_scenegraph`；为 BFV 与 BF1 统一补齐三态异步纹理加载（配合 `Hit_Kill_Sounds_assets_backend.lua` 的 `on_settled` 回调与 `is_ok` 校验）及 `destroy` / 大厅清场，并将 BF1 布局与动效常量收拢至 `CFG` 表确保远离 LuaJIT 单函数 60 上值上限；修正 `Hit_Kill_Sounds.lua` 中 `on_game_state_changed` 对暗潮真实状态名（`StateGameplay` / `GameplayStateRun` / `StateLoading` / `StateVictoryDefeat` / `StateGameScore` 等）的监听并补全 `on_disabled` 清理，彻底消除上一局残留击杀信息带入下一局的问题。
 - **跨类型武器特殊攻击击杀归属修复（BF1 / BF4 / BF5 共用）**：修复 `Hit_Kill_Sounds_events.lua` 中仅按 `attack_type` 强制覆写主/副武器槽位导致的误判——改为先将 `damage_profile.name` 与当前已装备主/副武器的 `weapon_template`（弱表缓存，自动覆盖 `actions`、`shotshell`、`hit_scan_template`、`projectile_template`、`explosion_template` 及 `weapon_special_tweak_data` 等嵌套配置）精确匹配，并修正兜底回退逻辑；彻底修复远程武器近战特殊攻击（如双管霰弹枪敲击、刺刀、欧格林榴弹护手左键近战、法杖/爆弹枪敲击等）击杀时误显示近战武器名称的问题，同时兼容近战武器非近战特攻（双匕首投掷、双手法剑剑气、震荡锤/盾闪光）以及远程开火后快速切枪场景。
 
+<details>
+<summary>展开历史版本更新日志（v1.5.7 – v0.9）</summary>
+
 ### v1.5.7
 
 - **战地 1（BF1）风格击杀图标与双格战报横幅 HUD**：新增 `Hit_Kill_Sounds_bf1_hud.lua` 与 3 张经 HSV 亮度归一化去色 + 预乘 Alpha Lanczos-3 超采样生成的 `256×256` 纯白高清贴图（`BF1/kill_default.png`、`BF1/kill_headshot.png`、`BF1/kill_boss.png`），支持任意 RGB 无偏暗染色；实现左框弹性弹出 + 右框横向揭幕、爆头二段重击闪白与光晕、Boss 8 齿齿轮 `45°` 旋转定格与 `1.35x` 延长驻留；内置容量 4 的高价值优先短队列（`Boss > 专家 > 精英 > 爆头 > 普通`）、低阶杂兵 `xN` 合并与 Boss 保护，并提供完整横幅 / 仅图标框切换及全套 BF5 对齐调节项。
@@ -312,9 +326,6 @@ headshot|Kill/headshot/headshot_01.wav
   - 独立启用解耦：不再强制依赖通用连杀开关，未开连杀时正常显示击杀、武器/敌名与爆头奖励，开启连杀时自动追加多杀奖励行；总分驻留时长由 `bf4_feed_duration` 独立驱动。
 - **全职业闪击与战斗技能击杀方式精确识别（BF1 / BF4 共用）**：在 `Hit_Kill_Sounds_events.lua` 中从暗潮原生 `ArchetypeTalents` 自动构建能力本地化索引，并按 `damage_profile.name` 精确分流全职业闪击手雷、战斗技能、武器专属爆炸（爆弹枪/榴弹炮/等离子/法杖/动力锤等）与环境油桶爆炸，彻底修复投雷切枪或使用技能击杀时误显示当前手持/远程武器的问题。
 - **加载后端与文档同步**：`Hit_Kill_Sounds_assets_backend.lua` 新增 `load_bf1_icons` 并为 BFV 补入可选 `kill_boss.png` 加载路径；中英文 README 与 `UserAudio` 两份纯文本教程同步更新至 `v1.5.7`。
-
-<details>
-<summary>展开历史版本更新日志（v1.5.6 – v0.9）</summary>
 
 ### v1.5.6
 
