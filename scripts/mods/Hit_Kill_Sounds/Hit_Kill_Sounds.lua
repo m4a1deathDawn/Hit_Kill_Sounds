@@ -54,6 +54,10 @@ local function clear_kill_state()
         HKS.HitKillBF1Manager.clear()
     end
 
+    if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.clear then
+        HKS.HitKillHitmarkerManager.clear()
+    end
+
     reset_all_killstreak_counters("clear_kill_state")
 
     if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_cf_icon_state then
@@ -102,6 +106,11 @@ local HUD_VISIBILITY_GROUPS = {
     "tactical_overlay",
 }
 
+local HITMARKER_VISIBILITY_GROUPS = {
+    "alive",
+    "player_in_danger_zone",
+}
+
 -- HUD元素配置
 local hud_elements = {
     {
@@ -130,6 +139,13 @@ local hud_elements = {
         filename = "Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_score_feed_hud",
         class_name = "HudHitKillScoreFeed",
         visibility_groups = HUD_VISIBILITY_GROUPS,
+    },
+    -- 自定义击中反馈（Hitmarker）HUD，与原生 HudElementCrosshair 保持一致的 use_hud_scale = false 与可见组
+    {
+        filename = "Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_hitmarker_hud",
+        class_name = "HudHitKillHitmarker",
+        use_hud_scale = false,
+        visibility_groups = HITMARKER_VISIBILITY_GROUPS,
     },
 }
 
@@ -174,7 +190,7 @@ HKS:hook("UIHud", "init", function(func, self, elements, visibility_groups, para
             table.insert(elements, {
                 class_name = hud_element.class_name,
                 filename = hud_element.filename,
-                use_hud_scale = true,
+                use_hud_scale = hud_element.use_hud_scale ~= false,
                 visibility_groups = filter_supported_visibility_groups(target_groups, visibility_groups),
             })
         end
@@ -347,9 +363,57 @@ local score_feed_reset_settings = {
     bf4_feed_text_scale = true,
 }
 
+local hitmarker_reset_settings = {
+    hitmarker_enabled = true,
+    hitmarker_style = true,
+    hitmarker_animation_mode = true,
+    hitmarker_size = true,
+    hitmarker_opacity = true,
+    hitmarker_duration = true,
+    hitmarker_follow_crosshair = true,
+    hitmarker_color_normal_r = true,
+    hitmarker_color_normal_g = true,
+    hitmarker_color_normal_b = true,
+    hitmarker_color_weakspot_r = true,
+    hitmarker_color_weakspot_g = true,
+    hitmarker_color_weakspot_b = true,
+    hitmarker_color_crit_r = true,
+    hitmarker_color_crit_g = true,
+    hitmarker_color_crit_b = true,
+    hitmarker_color_armor_reduced_r = true,
+    hitmarker_color_armor_reduced_g = true,
+    hitmarker_color_armor_reduced_b = true,
+    hitmarker_color_armor_blocked_r = true,
+    hitmarker_color_armor_blocked_g = true,
+    hitmarker_color_armor_blocked_b = true,
+    hitmarker_color_kill_normal_r = true,
+    hitmarker_color_kill_normal_g = true,
+    hitmarker_color_kill_normal_b = true,
+    hitmarker_color_kill_elite_r = true,
+    hitmarker_color_kill_elite_g = true,
+    hitmarker_color_kill_elite_b = true,
+    hitmarker_color_kill_special_r = true,
+    hitmarker_color_kill_special_g = true,
+    hitmarker_color_kill_special_b = true,
+    hitmarker_color_kill_boss_r = true,
+    hitmarker_color_kill_boss_g = true,
+    hitmarker_color_kill_boss_b = true,
+}
+
 HKS.on_setting_changed = function(setting_id)
     if HKS.HitKillIconManager and HKS.HitKillIconManager.invalidate_settings then
         HKS.HitKillIconManager.invalidate_settings()
+    end
+
+    if (setting_id == "enabled" or hitmarker_reset_settings[setting_id]) and HKS.HitKillHitmarkerManager then
+        if HKS.HitKillHitmarkerManager.invalidate_settings then
+            HKS.HitKillHitmarkerManager.invalidate_settings()
+        end
+        if (setting_id == "enabled" or setting_id == "hitmarker_enabled") and
+            (HKS:get("enabled") == false or HKS:get("hitmarker_enabled") ~= true) and
+            HKS.HitKillHitmarkerManager.clear then
+            HKS.HitKillHitmarkerManager.clear()
+        end
     end
 
     if setting_id == "bf5_text_feedback_enabled" then
@@ -364,9 +428,9 @@ HKS.on_setting_changed = function(setting_id)
 
     -- Any setting switch cancels stale one-shot requests and active voices. BGM owns
     -- a separate SimpleAudio play_id and is refreshed by its own setting handler below.
-    -- BF4 text-feed layout changes only clear their own HUD state. Output-specific
-    -- target and eligibility changes reset only the affected counter instance.
-    if not score_feed_reset_settings[setting_id] then
+    -- BF4 text-feed and custom hitmarker changes only refresh their own HUD state.
+    -- Output-specific target and eligibility changes reset only the affected counter instance.
+    if not score_feed_reset_settings[setting_id] and not hitmarker_reset_settings[setting_id] then
         stop_hit_kill_audio()
     end
 
@@ -420,6 +484,9 @@ HKS.on_setting_changed = function(setting_id)
 end
 
 HKS.on_enabled = function()
+    if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.invalidate_settings then
+        HKS.HitKillHitmarkerManager.invalidate_settings()
+    end
     if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.on_setting_changed then
         HKS.HitKillSoundsBGM.on_setting_changed("enabled")
     end
@@ -428,6 +495,9 @@ end
 HKS.on_disabled = function()
     stop_hit_kill_audio()
     clear_kill_state()
+    if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.invalidate_settings then
+        HKS.HitKillHitmarkerManager.invalidate_settings()
+    end
     if HKS.HitKillSoundsBGM then
         HKS.HitKillSoundsBGM.stop(true)
     end
@@ -447,6 +517,10 @@ HKS.on_unload = function()
 
     if HKS.HitKillBF1Manager and HKS.HitKillBF1Manager.clear then
         HKS.HitKillBF1Manager.clear()
+    end
+
+    if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.clear then
+        HKS.HitKillHitmarkerManager.clear()
     end
 
     if HKS.HitKillSoundsEvents then

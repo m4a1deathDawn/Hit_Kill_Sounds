@@ -73,10 +73,21 @@ end
 
 local function show_backend_message(message)
     if HKS.echo then
-        HKS:echo(message)
+        HKS:echo("%s", message)
     else
-        HKS:info(message)
+        HKS:info("%s", message)
     end
+end
+
+local function localize_backend_message(key, fallback)
+    if HKS and HKS.localize then
+        local ok, text = pcall(HKS.localize, HKS, key)
+        if ok and type(text) == "string" and text ~= "" then
+            return text
+        end
+    end
+
+    return fallback
 end
 
 local function log_once(flag_name, message)
@@ -103,10 +114,11 @@ local function log_legacy_diagnostic_once()
     end
 
     logged_legacy_diagnostic = true
-    show_backend_message(
-        "在安装SimpleAudio和SimpleAssets后，使用的后端不应该为legacy HTTP 播放器，"
-            .. "如果仍然为legacy HTTP 播放器，请在评论区反馈"
-    )
+    show_backend_message(localize_backend_message(
+        "backend_legacy_http_diagnostic",
+        "[Hit_Kill_Sounds] With SimpleAudio and SimpleAssets installed, the legacy HTTP player should not be "
+            .. "active. If it still falls back to legacy HTTP, please report it in the comments."
+    ))
 end
 
 local function simple_audio_path(path)
@@ -491,7 +503,10 @@ local function dispatch_legacy(request)
 
     stop_active_replace_group(request.replace_group)
 
-    log_once("legacy", "[Hit_Kill_Sounds] 音频后端：legacy HTTP player")
+    log_once(
+        "legacy",
+        localize_backend_message("backend_audio_legacy_http", "[Hit_Kill_Sounds] Audio backend: legacy HTTP player")
+    )
     log_legacy_diagnostic_once()
 
     local ok, played = pcall(legacy_play_file, request.legacy_path, request.track_id, request.volume)
@@ -504,7 +519,10 @@ local function dispatch_request(request, now)
         local started, reason = start_simple_voice(request, now)
 
         if started then
-            log_once("simple", "[Hit_Kill_Sounds] 音频后端：SimpleAudio")
+            log_once(
+                "simple",
+                localize_backend_message("backend_audio_simple_audio", "[Hit_Kill_Sounds] Audio backend: SimpleAudio")
+            )
             return true
         end
 

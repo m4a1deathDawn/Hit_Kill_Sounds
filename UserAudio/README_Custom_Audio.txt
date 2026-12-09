@@ -1,6 +1,6 @@
 Hit/Kill Sounds Mod
 UserAudio Custom Audio Guide
-For v1.5.9
+For v1.6.0
 
 1. Important things to know
 

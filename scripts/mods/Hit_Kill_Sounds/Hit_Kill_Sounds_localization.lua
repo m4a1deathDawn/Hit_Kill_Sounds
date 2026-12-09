@@ -4,8 +4,8 @@ return {
         ["zh-cn"] = "命中/击杀音效",
     },
     mod_description = {
-        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports kill icons, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.5.9{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
-        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持击杀图标、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.5.9{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
+        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.0{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
+        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.0{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
     },
     -- 主开关
     enabled = {
@@ -91,7 +91,7 @@ return {
         ["zh-cn"] = "文字信息水平位置",
     },
     bf4_feed_vertical_position = {
-        en = "Text Feed Vertical Position",
+        en = "Text Feed Vertical Position (0 = Bottom)",
         ["zh-cn"] = "文字信息垂直位置（0为底部）",
     },
     bf4_feed_text_scale = {
@@ -219,8 +219,8 @@ return {
     },
     -- 击杀图标设置
     kill_icon_enabled = {
-        en = "Enable Kill Icon (CF style requires Killstreak)",
-        ["zh-cn"] = "启用击杀图标（CF 风格需启用连杀机制）",
+        en = "Enable Kill Icon (CF/Valorant require Killstreak)",
+        ["zh-cn"] = "启用击杀图标（CF / Valorant 风格需启用连杀机制）",
     },
     kill_dot_icon = {
         en = "Show Kill Icon on DoT Kills",
@@ -301,7 +301,7 @@ return {
         ["zh-cn"] = "女声",
     },
     BF5 = {
-        en = "Battlefield 5",
+        en = "Battlefield V",
         ["zh-cn"] = "战地 5 风格",
     },
     BF1_style = {
@@ -323,7 +323,7 @@ return {
     -- kill_icon_enabled_CF 已移除（2026-07-01：统一为 kill_icon_enabled 总开关）
     -- BF5 / BF1 / CF / Valorant 风格子分组标题
     icon_settings_bf5 = {
-        en = "Battlefield 5 Icon Settings",
+        en = "Battlefield V Icon Settings",
         ["zh-cn"] = "战地 5 图标设置",
     },
     bf5_boss_icon_enabled = {
@@ -343,15 +343,15 @@ return {
         ["zh-cn"] = "Boss 图标颜色 - 蓝",
     },
     bf5_text_feedback_enabled = {
-        en = "Enable BF5 Text Kill Feedback",
+        en = "Enable BFV Text Kill Feedback",
         ["zh-cn"] = "启用战地 5 文字击杀信息",
     },
     bf5_hit_score_enabled = {
-        en = "Enable Enemy Hit Score (% HP)",
+        en = "Enable Enemy Hit Score (%% HP)",
         ["zh-cn"] = "启用击中敌人加分（按伤血百分比）",
     },
     bf5_text_scale = {
-        en = "BF5 Text Feedback Size (50%%-150%%)",
+        en = "BFV Text Feedback Size (50%%-150%%)",
         ["zh-cn"] = "战地 5 文字信息大小（50%%-150%%）",
     },
     bf5_enemy_fallback = {
@@ -661,7 +661,7 @@ return {
             .. "修改后重启游戏；其他来源保持原样。",
     },
     lobby_bgm_enabled_tooltip = {
-        en = "Hub only. Valid UserAudio/BGM/tracks.txt entries take priority; otherwise use the old six slots. "
+        en = "Hub only. Valid UserAudio/BGM/tracks.txt entries take priority; otherwise use the 6 built-in tracks. "
             .. "Restart after file/playlist changes. Playback failure keeps/restores official music.",
         ["zh-cn"] = "仅普通大厅。UserAudio/BGM/tracks.txt 有有效曲目时优先，否则使用旧六槽位。"
             .. "修改文件/清单后重启游戏；播放失败保留或恢复官方音乐。",
@@ -747,5 +747,270 @@ return {
     elite_special_boss = {
         en = "Elite, Special and Boss",
         ["zh-cn"] = "精英、专家和Boss",
+    },
+    -- 图标显示时长下拉选项
+    duration_1_0s = {
+        en = "1.0s",
+        ["zh-cn"] = "1.0秒",
+    },
+    duration_1_5s = {
+        en = "1.5s",
+        ["zh-cn"] = "1.5秒",
+    },
+    duration_2_0s = {
+        en = "2.0s",
+        ["zh-cn"] = "2.0秒",
+    },
+    duration_2_5s = {
+        en = "2.5s",
+        ["zh-cn"] = "2.5秒",
+    },
+    duration_3_0s = {
+        en = "3.0s",
+        ["zh-cn"] = "3.0秒",
+    },
+    duration_4_5s = {
+        en = "4.5s",
+        ["zh-cn"] = "4.5秒",
+    },
+    -- 运行时后端提示与警告
+    backend_icon_simple_assets = {
+        en = "[Hit_Kill_Sounds] %s icon backend: SimpleAssets",
+        ["zh-cn"] = "[Hit_Kill_Sounds] %s 图标后端：SimpleAssets",
+    },
+    backend_icon_legacy_http = {
+        en = "[Hit_Kill_Sounds] %s icon backend: legacy HTTP image loader",
+        ["zh-cn"] = "[Hit_Kill_Sounds] %s 图标后端：legacy HTTP image loader",
+    },
+    backend_icon_legacy_unavailable = {
+        en = "[Hit_Kill_Sounds] %s icon backend: legacy HTTP unavailable",
+        ["zh-cn"] = "[Hit_Kill_Sounds] %s 图标后端：legacy HTTP 不可用",
+    },
+    backend_audio_simple_audio = {
+        en = "[Hit_Kill_Sounds] Audio backend: SimpleAudio",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 音频后端：SimpleAudio",
+    },
+    backend_audio_legacy_http = {
+        en = "[Hit_Kill_Sounds] Audio backend: legacy HTTP player",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 音频后端：legacy HTTP player",
+    },
+    backend_legacy_http_diagnostic = {
+        en = "[Hit_Kill_Sounds] With SimpleAudio and SimpleAssets installed, the legacy HTTP player should not be "
+            .. "active. If it still falls back to legacy HTTP, please report it in the comments.",
+        ["zh-cn"] = "在安装 SimpleAudio 和 SimpleAssets 后，使用的后端不应该为 legacy HTTP 播放器，"
+            .. "如果仍然为 legacy HTTP 播放器，请在评论区反馈。",
+    },
+    warning_missing_hit_sound = {
+        en = "Hit_Kill_Sounds: No hit sound found for source game: %s",
+        ["zh-cn"] = "Hit_Kill_Sounds: 未找到游戏 %s 的命中音效",
+    },
+    warning_missing_kill_sound = {
+        en = "Hit_Kill_Sounds: No kill sound found for source game: %s",
+        ["zh-cn"] = "Hit_Kill_Sounds: 未找到游戏 %s 的击杀音效",
+    },
+    boss_kill_sound_enabled = {
+        en = "BFV Boss Kill Sound (Vehicle Destroy)",
+        ["zh-cn"] = "Boss 专属击杀音效（战地 5 载具摧毁）",
+    },
+    boss_kill_sound_enabled_tooltip = {
+        en = "Plays Battlefield V's vehicle-destroyed sound when killing a Boss while no "
+            .. "killstreak sound style is active (follows Kill Sound Volume).",
+        ["zh-cn"] = "未启用连杀音效时，击杀 Boss 播放《战地 5》载具摧毁音效（无论是否爆头，音量跟随击杀音量）。",
+    },
+    hitmarker_settings = {
+        en = "Custom Hitmarker Settings",
+        ["zh-cn"] = "自定义击中反馈（Hitmarker）",
+    },
+    hitmarker_enabled = {
+        en = "Enable Custom Hitmarker",
+        ["zh-cn"] = "启用自定义击中反馈",
+    },
+    hitmarker_enabled_tooltip = {
+        en = "Replaces Darktide's native crosshair hit indicator with a 4-shape custom hitmarker "
+            .. "(normal hit, weakspot hit, normal kill, headshot kill) and customizable hit/kill colors.",
+        ["zh-cn"] = "启用后自动替代游戏原生自带的准星击中反馈，支持普通命中/弱点命中/普通击杀/爆头击杀"
+            .. "四态造型与 9 组自定义颜色；关闭后自动恢复原版。",
+    },
+    hitmarker_style = {
+        en = "Hitmarker Style",
+        ["zh-cn"] = "击中反馈样式",
+    },
+    hitmarker_style_tactical = {
+        en = "Tactical Modern (Default)",
+        ["zh-cn"] = "现代战术融合风（默认）",
+    },
+    hitmarker_style_bf2042 = {
+        en = "Battlefield 2042 Native",
+        ["zh-cn"] = "战地 2042 原生风",
+    },
+    hitmarker_style_darktide_enhanced = {
+        en = "Darktide Native Enhanced",
+        ["zh-cn"] = "暗潮原生增强风",
+    },
+    hitmarker_animation_mode = {
+        en = "Animation Style",
+        ["zh-cn"] = "击中反馈动效模式",
+    },
+    hitmarker_animation_mode_tooltip = {
+        en = "Mechanical Spread: 4-quadrant 45-degree radial kick, kill echo wave, damage-scaled impact and "
+            .. "blocked recoil; Classic Scale: smooth bounded spring scale; Static: fade only.",
+        ["zh-cn"] = "机械弹射（默认）：四象限 45° 径向弹开回弹（线条不变粗）、击杀外散与残影波、伤害分量自适应与弹刀横晃；"
+            .. "经典缩放：限幅整体弹簧缩放；静态淡出：仅平滑淡出。",
+    },
+    hitmarker_anim_mechanical = {
+        en = "Mechanical Spread (Default)",
+        ["zh-cn"] = "机械弹射（默认）",
+    },
+    hitmarker_anim_classic_scale = {
+        en = "Classic Scale",
+        ["zh-cn"] = "经典整体缩放",
+    },
+    hitmarker_anim_static = {
+        en = "Static Fade",
+        ["zh-cn"] = "静态淡出",
+    },
+    hitmarker_size = {
+        en = "Hitmarker Size (%%)",
+        ["zh-cn"] = "击中反馈大小（%%）",
+    },
+    hitmarker_size_tooltip = {
+        en = "Scales the custom hitmarker from 50%% (0.5x) to 300%% (3.0x); 100%% is default.",
+        ["zh-cn"] = "调节自定义击中反馈大小，支持 50%%（0.5 倍）至 300%%（3.0 倍），默认 100%%（1.0 倍）。",
+    },
+    hitmarker_opacity = {
+        en = "Hitmarker Opacity (%%)",
+        ["zh-cn"] = "击中反馈不透明度（%%）",
+    },
+    hitmarker_duration = {
+        en = "Display Duration (0.01s)",
+        ["zh-cn"] = "显示持续时间（0.01 秒）",
+    },
+    hitmarker_duration_tooltip = {
+        en = "Controls hitmarker duration from 15 (0.15s) to 100 (1.00s); 35 equals 0.35s.",
+        ["zh-cn"] = "控制击中反馈显示时长，范围 15（0.15 秒）至 100（1.00 秒），默认 35（0.35 秒）。",
+    },
+    hitmarker_follow_crosshair = {
+        en = "Follow Dynamic Crosshair",
+        ["zh-cn"] = "跟随动态准星偏移",
+    },
+    hitmarker_follow_crosshair_tooltip = {
+        en = "Tracks weapon recoil and sway with the live crosshair; disable to lock at screen center.",
+        ["zh-cn"] = "开启后随武器后坐力与晃动紧贴准星中心；关闭则固定在屏幕正中央。",
+    },
+    hitmarker_hit_colors = {
+        en = "Hit Colors",
+        ["zh-cn"] = "命中颜色设置",
+    },
+    hitmarker_color_normal_r = {
+        en = "Normal Hit Color - Red",
+        ["zh-cn"] = "普通命中颜色 - 红 (R)",
+    },
+    hitmarker_color_normal_g = {
+        en = "Normal Hit Color - Green",
+        ["zh-cn"] = "普通命中颜色 - 绿 (G)",
+    },
+    hitmarker_color_normal_b = {
+        en = "Normal Hit Color - Blue",
+        ["zh-cn"] = "普通命中颜色 - 蓝 (B)",
+    },
+    hitmarker_color_weakspot_r = {
+        en = "Weakspot Hit Color - Red",
+        ["zh-cn"] = "弱点命中颜色 - 红 (R)",
+    },
+    hitmarker_color_weakspot_g = {
+        en = "Weakspot Hit Color - Green",
+        ["zh-cn"] = "弱点命中颜色 - 绿 (G)",
+    },
+    hitmarker_color_weakspot_b = {
+        en = "Weakspot Hit Color - Blue",
+        ["zh-cn"] = "弱点命中颜色 - 蓝 (B)",
+    },
+    hitmarker_color_crit_r = {
+        en = "Critical Hit Color - Red",
+        ["zh-cn"] = "暴击命中颜色 - 红 (R)",
+    },
+    hitmarker_color_crit_g = {
+        en = "Critical Hit Color - Green",
+        ["zh-cn"] = "暴击命中颜色 - 绿 (G)",
+    },
+    hitmarker_color_crit_b = {
+        en = "Critical Hit Color - Blue",
+        ["zh-cn"] = "暴击命中颜色 - 蓝 (B)",
+    },
+    hitmarker_color_armor_reduced_r = {
+        en = "Armor Reduced Color - Red",
+        ["zh-cn"] = "护甲减伤颜色 - 红 (R)",
+    },
+    hitmarker_color_armor_reduced_g = {
+        en = "Armor Reduced Color - Green",
+        ["zh-cn"] = "护甲减伤颜色 - 绿 (G)",
+    },
+    hitmarker_color_armor_reduced_b = {
+        en = "Armor Reduced Color - Blue",
+        ["zh-cn"] = "护甲减伤颜色 - 蓝 (B)",
+    },
+    hitmarker_color_armor_blocked_r = {
+        en = "Blocked / Negated Color - Red",
+        ["zh-cn"] = "格挡/免疫颜色 - 红 (R)",
+    },
+    hitmarker_color_armor_blocked_g = {
+        en = "Blocked / Negated Color - Green",
+        ["zh-cn"] = "格挡/免疫颜色 - 绿 (G)",
+    },
+    hitmarker_color_armor_blocked_b = {
+        en = "Blocked / Negated Color - Blue",
+        ["zh-cn"] = "格挡/免疫颜色 - 蓝 (B)",
+    },
+    hitmarker_kill_colors = {
+        en = "Kill Colors (By Enemy Tier)",
+        ["zh-cn"] = "击杀颜色设置（按敌人阶层）",
+    },
+    hitmarker_color_kill_normal_r = {
+        en = "Normal Enemy Kill - Red",
+        ["zh-cn"] = "普通敌人击杀颜色 - 红 (R)",
+    },
+    hitmarker_color_kill_normal_g = {
+        en = "Normal Enemy Kill - Green",
+        ["zh-cn"] = "普通敌人击杀颜色 - 绿 (G)",
+    },
+    hitmarker_color_kill_normal_b = {
+        en = "Normal Enemy Kill - Blue",
+        ["zh-cn"] = "普通敌人击杀颜色 - 蓝 (B)",
+    },
+    hitmarker_color_kill_elite_r = {
+        en = "Elite Enemy Kill - Red",
+        ["zh-cn"] = "精英敌人击杀颜色 - 红 (R)",
+    },
+    hitmarker_color_kill_elite_g = {
+        en = "Elite Enemy Kill - Green",
+        ["zh-cn"] = "精英敌人击杀颜色 - 绿 (G)",
+    },
+    hitmarker_color_kill_elite_b = {
+        en = "Elite Enemy Kill - Blue",
+        ["zh-cn"] = "精英敌人击杀颜色 - 蓝 (B)",
+    },
+    hitmarker_color_kill_special_r = {
+        en = "Specialist Enemy Kill - Red",
+        ["zh-cn"] = "专家敌人击杀颜色 - 红 (R)",
+    },
+    hitmarker_color_kill_special_g = {
+        en = "Specialist Enemy Kill - Green",
+        ["zh-cn"] = "专家敌人击杀颜色 - 绿 (G)",
+    },
+    hitmarker_color_kill_special_b = {
+        en = "Specialist Enemy Kill - Blue",
+        ["zh-cn"] = "专家敌人击杀颜色 - 蓝 (B)",
+    },
+    hitmarker_color_kill_boss_r = {
+        en = "Boss Enemy Kill - Red",
+        ["zh-cn"] = "Boss 敌人击杀颜色 - 红 (R)",
+    },
+    hitmarker_color_kill_boss_g = {
+        en = "Boss Enemy Kill - Green",
+        ["zh-cn"] = "Boss 敌人击杀颜色 - 绿 (G)",
+    },
+    hitmarker_color_kill_boss_b = {
+        en = "Boss Enemy Kill - Blue",
+        ["zh-cn"] = "Boss 敌人击杀颜色 - 蓝 (B)",
     },
 }

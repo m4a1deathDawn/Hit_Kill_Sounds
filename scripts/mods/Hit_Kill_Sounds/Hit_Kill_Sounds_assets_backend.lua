@@ -12,13 +12,25 @@ local logged_simple_cf = false
 local logged_legacy_cf = false
 local logged_simple_valorant = false
 local logged_legacy_valorant = false
+local logged_simple_hitmarker = false
 
 local function show_backend_message(message)
     if HKS.echo then
-        HKS:echo(message)
+        HKS:echo("%s", message)
     else
-        HKS:info(message)
+        HKS:info("%s", message)
     end
+end
+
+local function localize_icon_backend_message(key, style_name, fallback)
+    if HKS and HKS.localize then
+        local ok, text = pcall(HKS.localize, HKS, key, style_name)
+        if ok and type(text) == "string" and text ~= "" then
+            return text
+        end
+    end
+
+    return fallback
 end
 
 -- 使用当前发布包中实际存在的图标路径。
@@ -58,7 +70,9 @@ end
 local function log_bf1_simple()
     if logged_simple_bf1 then return end
     logged_simple_bf1 = true
-    show_backend_message("[Hit_Kill_Sounds] BF1 图标后端：SimpleAssets")
+    show_backend_message(localize_icon_backend_message(
+        "backend_icon_simple_assets", "BF1", "[Hit_Kill_Sounds] BF1 icon backend: SimpleAssets"
+    ))
 end
 
 local function log_bf1_legacy()
@@ -66,16 +80,22 @@ local function log_bf1_legacy()
     logged_legacy_bf1 = true
 
     if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host then
-        show_backend_message("[Hit_Kill_Sounds] BF1 图标后端：legacy HTTP image loader")
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_http", "BF1", "[Hit_Kill_Sounds] BF1 icon backend: legacy HTTP image loader"
+        ))
     else
-        show_backend_message("[Hit_Kill_Sounds] BF1 图标后端：legacy HTTP 不可用")
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_unavailable", "BF1", "[Hit_Kill_Sounds] BF1 icon backend: legacy HTTP unavailable"
+        ))
     end
 end
 
 local function log_bf5_simple()
     if logged_simple_bf5 then return end
     logged_simple_bf5 = true
-    show_backend_message("[Hit_Kill_Sounds] BF5 图标后端：SimpleAssets")
+    show_backend_message(localize_icon_backend_message(
+        "backend_icon_simple_assets", "BF5", "[Hit_Kill_Sounds] BF5 icon backend: SimpleAssets"
+    ))
 end
 
 local function log_bf5_legacy()
@@ -83,16 +103,22 @@ local function log_bf5_legacy()
     logged_legacy_bf5 = true
 
     if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host then
-        show_backend_message("[Hit_Kill_Sounds] BF5 图标后端：legacy HTTP image loader")
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_http", "BF5", "[Hit_Kill_Sounds] BF5 icon backend: legacy HTTP image loader"
+        ))
     else
-        show_backend_message("[Hit_Kill_Sounds] BF5 图标后端：legacy HTTP 不可用")
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_unavailable", "BF5", "[Hit_Kill_Sounds] BF5 icon backend: legacy HTTP unavailable"
+        ))
     end
 end
 
 local function log_cf_simple()
     if logged_simple_cf then return end
     logged_simple_cf = true
-    show_backend_message("[Hit_Kill_Sounds] CF 图标后端：SimpleAssets")
+    show_backend_message(localize_icon_backend_message(
+        "backend_icon_simple_assets", "CF", "[Hit_Kill_Sounds] CF icon backend: SimpleAssets"
+    ))
 end
 
 local function log_cf_legacy()
@@ -100,9 +126,13 @@ local function log_cf_legacy()
     logged_legacy_cf = true
 
     if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host then
-        show_backend_message("[Hit_Kill_Sounds] CF 图标后端：legacy HTTP image loader")
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_http", "CF", "[Hit_Kill_Sounds] CF icon backend: legacy HTTP image loader"
+        ))
     else
-        show_backend_message("[Hit_Kill_Sounds] CF 图标后端：legacy HTTP 不可用")
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_unavailable", "CF", "[Hit_Kill_Sounds] CF icon backend: legacy HTTP unavailable"
+        ))
     end
 end
 
@@ -126,13 +156,17 @@ local VALORANT_TEXTURE_KEYS = {
 local function log_valorant_simple()
     if logged_simple_valorant then return end
     logged_simple_valorant = true
-    show_backend_message("[Hit_Kill_Sounds] Valorant 图标后端：SimpleAssets")
+    show_backend_message(localize_icon_backend_message(
+        "backend_icon_simple_assets", "Valorant", "[Hit_Kill_Sounds] Valorant icon backend: SimpleAssets"
+    ))
 end
 
 local function log_valorant_legacy()
     if logged_legacy_valorant then return end
     logged_legacy_valorant = true
-    show_backend_message("[Hit_Kill_Sounds] Valorant 图标后端：legacy HTTP image loader")
+    show_backend_message(localize_icon_backend_message(
+        "backend_icon_legacy_http", "Valorant", "[Hit_Kill_Sounds] Valorant icon backend: legacy HTTP image loader"
+    ))
 end
 
 local function promise_catch(promise, callback)
@@ -477,6 +511,77 @@ AssetsBackend.load_valorant_icons = function(textures, fallback)
             fallback_with_log()
         end
     end, fallback_with_log)
+end
+
+local HITMARKER_STYLES = {
+    tactical = true,
+    bf2042 = true,
+    darktide_enhanced = true,
+}
+
+local HITMARKER_TEXTURE_KEYS = {
+    normal_fill = "normal_fill.png",
+    normal_outline = "normal_outline.png",
+    weakspot_fill = "weakspot_fill.png",
+    weakspot_outline = "weakspot_outline.png",
+    kill_normal_fill = "kill_normal_fill.png",
+    kill_normal_outline = "kill_normal_outline.png",
+    kill_headshot_fill = "kill_headshot_fill.png",
+    kill_headshot_outline = "kill_headshot_outline.png",
+}
+
+local function log_hitmarker_simple()
+    if logged_simple_hitmarker then return end
+    logged_simple_hitmarker = true
+    show_backend_message(localize_icon_backend_message(
+        "backend_icon_simple_assets", "Hitmarker", "[Hit_Kill_Sounds] Hitmarker icon backend: SimpleAssets"
+    ))
+end
+
+AssetsBackend.HITMARKER_STYLES = HITMARKER_STYLES
+AssetsBackend.HITMARKER_TEXTURE_KEYS = HITMARKER_TEXTURE_KEYS
+AssetsBackend.load_hitmarker_icons = function(style_id, textures, on_settled)
+    local resolved_style = HITMARKER_STYLES[style_id] and style_id or "tactical"
+    local base_path = "mods/Hit_Kill_Sounds/cartoon_preview/hitmarker/" .. resolved_style .. "/"
+    local paths = {}
+    local path_by_key = {}
+
+    for key, filename in pairs(HITMARKER_TEXTURE_KEYS) do
+        local path = base_path .. filename
+        path_by_key[key] = path
+        paths[#paths + 1] = path
+    end
+
+    local function fail()
+        if on_settled then on_settled(false) end
+    end
+
+    if not get_simple_assets() then
+        fail()
+        return
+    end
+
+    load_textures(paths, function(results)
+        local loaded = 0
+        local staged = {}
+        for key, path in pairs(path_by_key) do
+            local data = results and (results[path] or results[HITMARKER_TEXTURE_KEYS[key]])
+            if data and data.is_ok == true and data.texture then
+                staged[key] = data.texture
+                loaded = loaded + 1
+            end
+        end
+
+        if loaded == #paths then
+            for key, tex in pairs(staged) do
+                textures[key] = tex
+            end
+            log_hitmarker_simple()
+            if on_settled then on_settled(true) end
+        else
+            fail()
+        end
+    end, fail)
 end
 
 AssetsBackend.init = function()

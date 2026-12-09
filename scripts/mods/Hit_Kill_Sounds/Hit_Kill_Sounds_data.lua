@@ -1,27 +1,27 @@
 -- luacheck: globals get_mod
 local HKS = get_mod("Hit_Kill_Sounds")
 
--- 游戏选项列表（使用本地化文本）
+-- 游戏选项列表（text 传入本地化键名，由 DMF 统一本地化）
 local HIT_GAME_OPTIONS = {
-    {text = "Battlefield 1", value = "BF1"},
-    {text = "Battlefield 2042", value = "BF2042"},
-    {text = "Battlefield 6", value = "BF6"},
-    {text = "Battlefield V", value = "BFV"},
-    {text = "Call of Duty: Black Ops 6", value = "CODBO6"},
-    {text = "Call of Duty: Black Ops 4", value = "CODBO4"},
-    {text = "Call of Duty: Black Ops 7", value = "CODBO7"},
-    {text = "Call of Duty: Black Ops Classic", value = "CODBOClassic"},
-    {text = "Call of Duty: Black Ops Cold War", value = "CODBOCW"},
-    {text = "Call of Duty: Vanguard", value = "CODVG"},
-    {text = "Call of Duty: MW 2019", value = "CODMW2019"},
-    {text = "Call of Duty: MW 3", value = "CODMW3"},
-    {text = "The Finals", value = "TheFinals"},
+    {text = "BF1", value = "BF1"},
+    {text = "BF2042", value = "BF2042"},
+    {text = "BF6", value = "BF6"},
+    {text = "BFV", value = "BFV"},
+    {text = "CODBO6", value = "CODBO6"},
+    {text = "CODBO4", value = "CODBO4"},
+    {text = "CODBO7", value = "CODBO7"},
+    {text = "CODBOClassic", value = "CODBOClassic"},
+    {text = "CODBOCW", value = "CODBOCW"},
+    {text = "CODVG", value = "CODVG"},
+    {text = "CODMW2019", value = "CODMW2019"},
+    {text = "CODMW3", value = "CODMW3"},
+    {text = "TheFinals", value = "TheFinals"},
     {text = "Overwatch", value = "Overwatch"},
-    {text = "Call of Duty: Warzone",     value = "CODWZ"},
-    {text = "Call of Duty: Warzone 2",   value = "CODWZ2"},
-    {text = "Delta Force",               value = "DeltaForce"},
-    {text = "Apex Legends",              value = "APEX"},
-    {text = "Custom Audio Pack", value = "CUSTOM"},
+    {text = "CODWZ", value = "CODWZ"},
+    {text = "CODWZ2", value = "CODWZ2"},
+    {text = "DeltaForce", value = "DeltaForce"},
+    {text = "APEX", value = "APEX"},
+    {text = "CUSTOM", value = "CUSTOM"},
 }
 
 -- 击杀下拉框复用来源名称，但仅保留具有击杀资源的来源。
@@ -32,72 +32,48 @@ for _, opt in ipairs(HIT_GAME_OPTIONS) do
     end
 end
 
--- 目标类型选项（使用本地化文本）
+-- 目标类型选项（text 传入本地化键名）
 local TARGET_OPTIONS = {
-    {text = "All Enemies", value = "all"},
-    {text = "Elite Only", value = "elite"},
-    {text = "Special Only", value = "special"},
-    {text = "Elite, Special and Boss", value = "elite_special_boss"},
+    {text = "all", value = "all"},
+    {text = "elite", value = "elite"},
+    {text = "special", value = "special"},
+    {text = "elite_special_boss", value = "elite_special_boss"},
 }
 
--- 应用本地化到游戏选项
-for i, opt in ipairs(HIT_GAME_OPTIONS) do
-    local localized = HKS:localize(opt.value)
-    if localized and localized ~= opt.value then
-        HIT_GAME_OPTIONS[i].text = localized
-    end
-end
-
-for i, opt in ipairs(KILL_GAME_OPTIONS) do
-    local localized = HKS:localize(opt.value)
-    if localized and localized ~= opt.value then
-        KILL_GAME_OPTIONS[i].text = localized
-    end
-end
-
--- 应用本地化到目标选项
-for i, opt in ipairs(TARGET_OPTIONS) do
-    local localized = HKS:localize(opt.value)
-    if localized and localized ~= opt.value then
-        TARGET_OPTIONS[i].text = localized
-    end
-end
-
--- 为每个 dropdown 创建独立的 options 深拷贝
--- 防止 DMF 递归本地化 text 字段导致 <> 累积包裹
-local function make_localized_options(raw_options)
-    local result = {}
-    for i, opt in ipairs(raw_options) do
-        local text = opt.text
-        local localized = HKS:localize(opt.value)
-        if localized and localized ~= opt.value then
-            text = localized
-        end
-        result[i] = { text = text, value = opt.value }
-    end
-    return result
-end
-
+-- 为每个 dropdown 创建独立的 options 浅拷贝：
+-- DMF 会在初始化时原地本地化 option.text，共享同一张表会导致后续 dropdown 重复查表。
 local function copy_options(raw_options)
     local result = {}
     for i, opt in ipairs(raw_options) do
-        result[i] = { text = opt.text, value = opt.value }
+        result[i] = {text = opt.text, value = opt.value}
     end
     return result
 end
 
 -- §13.E.1 风格切换选项（BF5 / BF1 / CF / Valorant）
 local STYLE_OPTIONS = {
-    {text = HKS:localize("BF5"), value = "BF5"},
-    {text = HKS:localize("BF1_style"), value = "BF1"},
-    {text = HKS:localize("CF"),  value = "CF"},
-    {text = HKS:localize("Valorant"), value = "Valorant"},
+    {text = "BF5", value = "BF5"},
+    {text = "BF1_style", value = "BF1"},
+    {text = "CF", value = "CF"},
+    {text = "Valorant", value = "Valorant"},
 }
 
 local KILLSTREAK_SOUND_STYLE_OPTIONS = {
-    {text = HKS:localize("off"), value = "off"},
-    {text = HKS:localize("CF"), value = "CF"},
-    {text = HKS:localize("Valorant"), value = "Valorant"},
+    {text = "off", value = "off"},
+    {text = "CF", value = "CF"},
+    {text = "Valorant", value = "Valorant"},
+}
+
+local HITMARKER_STYLE_OPTIONS = {
+    {text = "hitmarker_style_tactical", value = "tactical"},
+    {text = "hitmarker_style_bf2042", value = "bf2042"},
+    {text = "hitmarker_style_darktide_enhanced", value = "darktide_enhanced"},
+}
+
+local HITMARKER_ANIM_MODE_OPTIONS = {
+    {text = "hitmarker_anim_mechanical", value = "mechanical"},
+    {text = "hitmarker_anim_classic_scale", value = "classic_scale"},
+    {text = "hitmarker_anim_static", value = "static"},
 }
 
 return {
@@ -152,8 +128,8 @@ return {
                         type = "dropdown",
                         default_value = "top_down",
                         options = {
-                            {text = HKS:localize("bf4_feed_direction_top_down"), value = "top_down"},
-                            {text = HKS:localize("bf4_feed_direction_bottom_up"), value = "bottom_up"},
+                            {text = "bf4_feed_direction_top_down", value = "top_down"},
+                            {text = "bf4_feed_direction_bottom_up", value = "bottom_up"},
                         },
                     },
                     {
@@ -161,9 +137,9 @@ return {
                         type = "dropdown",
                         default_value = "transform",
                         options = {
-                            {text = HKS:localize("bf4_feed_kill_line_transform"), value = "transform"},
-                            {text = HKS:localize("bf4_feed_kill_line_direct"), value = "direct"},
-                            {text = HKS:localize("bf4_feed_kill_line_classic"), value = "classic"},
+                            {text = "bf4_feed_kill_line_transform", value = "transform"},
+                            {text = "bf4_feed_kill_line_direct", value = "direct"},
+                            {text = "bf4_feed_kill_line_classic", value = "classic"},
                         },
                     },
                     {
@@ -180,7 +156,7 @@ return {
                         setting_id = "bf4_feed_target",
                         type = "dropdown",
                         default_value = "all",
-                        options = make_localized_options(TARGET_OPTIONS),
+                        options = copy_options(TARGET_OPTIONS),
                     },
                     {
                         setting_id = "bf4_feed_duration",
@@ -226,14 +202,14 @@ return {
                         type = "dropdown",
                         tooltip = "custom_audio_source_tooltip",
                         default_value = "BF1",
-                        options = make_localized_options(HIT_GAME_OPTIONS),
+                        options = copy_options(HIT_GAME_OPTIONS),
                     },
                     {
                         setting_id = "hit_headshot_game",
                         type = "dropdown",
                         tooltip = "custom_audio_source_tooltip",
                         default_value = "BF1",
-                        options = make_localized_options(HIT_GAME_OPTIONS),
+                        options = copy_options(HIT_GAME_OPTIONS),
                     },
                     {
                         setting_id = "hit_volume",
@@ -246,7 +222,7 @@ return {
                         setting_id = "hit_target",
                         type = "dropdown",
                         default_value = "all",
-                        options = make_localized_options(TARGET_OPTIONS),
+                        options = copy_options(TARGET_OPTIONS),
                     },
                     {
                         setting_id = "hit_dot",
@@ -263,14 +239,14 @@ return {
                         type = "dropdown",
                         tooltip = "custom_audio_source_tooltip",
                         default_value = "BF1",
-                        options = make_localized_options(HIT_GAME_OPTIONS),
+                        options = copy_options(HIT_GAME_OPTIONS),
                     },
                     {
                         setting_id = "hit_melee_headshot",
                         type = "dropdown",
                         tooltip = "custom_audio_source_tooltip",
                         default_value = "BF1",
-                        options = make_localized_options(HIT_GAME_OPTIONS),
+                        options = copy_options(HIT_GAME_OPTIONS),
                     },
                     {
                         setting_id = "game_hit_sound_enabled",
@@ -303,7 +279,13 @@ return {
                         setting_id = "killstreak_sound_style",
                         type = "dropdown",
                         default_value = "off",
-                        options = make_localized_options(KILLSTREAK_SOUND_STYLE_OPTIONS),
+                        options = copy_options(KILLSTREAK_SOUND_STYLE_OPTIONS),
+                    },
+                    {
+                        setting_id = "boss_kill_sound_enabled",
+                        type = "checkbox",
+                        tooltip = "boss_kill_sound_enabled_tooltip",
+                        default_value = true,
                     },
                     {
                         setting_id = "valorant_ui_fx_enabled",
@@ -315,8 +297,8 @@ return {
                         type = "dropdown",
                         default_value = "male",
                         options = {
-                            {text = HKS:localize("cf_kill_voice_male"), value = "male"},
-                            {text = HKS:localize("cf_kill_voice_female"), value = "female"},
+                            {text = "cf_kill_voice_male", value = "male"},
+                            {text = "cf_kill_voice_female", value = "female"},
                         },
                     },
                     {
@@ -324,14 +306,14 @@ return {
                         type = "dropdown",
                         tooltip = "custom_audio_source_tooltip",
                         default_value = "BF1",
-                        options = make_localized_options(KILL_GAME_OPTIONS),
+                        options = copy_options(KILL_GAME_OPTIONS),
                     },
                     {
                         setting_id = "kill_headshot_game",
                         type = "dropdown",
                         tooltip = "custom_audio_source_tooltip",
                         default_value = "BF1",
-                        options = make_localized_options(KILL_GAME_OPTIONS),
+                        options = copy_options(KILL_GAME_OPTIONS),
                     },
                     {
                         setting_id = "kill_headshot_use_normal",
@@ -356,7 +338,7 @@ return {
                         setting_id = "kill_target",
                         type = "dropdown",
                         default_value = "all",
-                        options = make_localized_options(TARGET_OPTIONS),
+                        options = copy_options(TARGET_OPTIONS),
                     },
                     {
                         setting_id = "kill_dot",
@@ -429,7 +411,7 @@ return {
                         setting_id = "kill_icon_target",
                         type = "dropdown",
                         default_value = "all",
-                        options = make_localized_options(TARGET_OPTIONS),
+                        options = copy_options(TARGET_OPTIONS),
                     },
                     -- BF5 风格子分组（12 个设置，kill_dot_icon 已上移）
                     {
@@ -528,11 +510,11 @@ return {
                                 type = "dropdown",
                                 default_value = "20",
                                 options = {
-                                    {text = "1.0s", value = "10"},
-                                    {text = "1.5s", value = "15"},
-                                    {text = "2.0s", value = "20"},
-                                    {text = "2.5s", value = "25"},
-                                    {text = "3.0s", value = "30"},
+                                    {text = "duration_1_0s", value = "10"},
+                                    {text = "duration_1_5s", value = "15"},
+                                    {text = "duration_2_0s", value = "20"},
+                                    {text = "duration_2_5s", value = "25"},
+                                    {text = "duration_3_0s", value = "30"},
                                 },
                             },
                             {
@@ -564,8 +546,8 @@ return {
                                 type = "dropdown",
                                 default_value = "banner",
                                 options = {
-                                    {text = HKS:localize("bf1_display_mode_banner"), value = "banner"},
-                                    {text = HKS:localize("bf1_display_mode_icon_only"), value = "icon_only"},
+                                    {text = "bf1_display_mode_banner", value = "banner"},
+                                    {text = "bf1_display_mode_icon_only", value = "icon_only"},
                                 },
                             },
                             {
@@ -573,10 +555,10 @@ return {
                                 type = "dropdown",
                                 default_value = "score",
                                 options = {
-                                    {text = HKS:localize("bf1_value_mode_score"), value = "score"},
-                                    {text = HKS:localize("bf1_value_mode_max_health"), value = "max_health"},
-                                    {text = HKS:localize("bf1_value_mode_damage"), value = "damage"},
-                                    {text = HKS:localize("bf1_value_mode_none"), value = "none"},
+                                    {text = "bf1_value_mode_score", value = "score"},
+                                    {text = "bf1_value_mode_max_health", value = "max_health"},
+                                    {text = "bf1_value_mode_damage", value = "damage"},
+                                    {text = "bf1_value_mode_none", value = "none"},
                                 },
                             },
                             {
@@ -584,8 +566,8 @@ return {
                                 type = "dropdown",
                                 default_value = "bf1_red",
                                 options = {
-                                    {text = HKS:localize("bf1_victim_color_bf1_red"), value = "bf1_red"},
-                                    {text = HKS:localize("bf1_victim_color_enemy_tier"), value = "enemy_tier"},
+                                    {text = "bf1_victim_color_bf1_red", value = "bf1_red"},
+                                    {text = "bf1_victim_color_enemy_tier", value = "enemy_tier"},
                                 },
                             },
                             {
@@ -687,12 +669,12 @@ return {
                                 type = "dropdown",
                                 default_value = "25",
                                 options = {
-                                    {text = "1.0s", value = "10"},
-                                    {text = "1.5s", value = "15"},
-                                    {text = "2.0s", value = "20"},
-                                    {text = "2.5s", value = "25"},
-                                    {text = "3.0s", value = "30"},
-                                    {text = "4.5s", value = "45"},
+                                    {text = "duration_1_0s", value = "10"},
+                                    {text = "duration_1_5s", value = "15"},
+                                    {text = "duration_2_0s", value = "20"},
+                                    {text = "duration_2_5s", value = "25"},
+                                    {text = "duration_3_0s", value = "30"},
+                                    {text = "duration_4_5s", value = "45"},
                                 },
                             },
                         },
@@ -741,8 +723,8 @@ return {
                                 type = "dropdown",
                                 default_value = "skull",
                                 options = {
-                                    {text = HKS:localize("valorant_emblem_skull"), value = "skull"},
-                                    {text = HKS:localize("valorant_emblem_standard_x"), value = "standard_x"},
+                                    {text = "valorant_emblem_skull", value = "skull"},
+                                    {text = "valorant_emblem_standard_x", value = "standard_x"},
                                 },
                             },
                             {
@@ -777,6 +759,234 @@ return {
                                 default_value = 50,
                                 range = {0, 100},
                                 step = 5,
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                setting_id = "hitmarker_settings",
+                type = "group",
+                sub_widgets = {
+                    {
+                        setting_id = "hitmarker_enabled",
+                        type = "checkbox",
+                        tooltip = "hitmarker_enabled_tooltip",
+                        default_value = false,
+                    },
+                    {
+                        setting_id = "hitmarker_style",
+                        type = "dropdown",
+                        default_value = "tactical",
+                        options = copy_options(HITMARKER_STYLE_OPTIONS),
+                    },
+                    {
+                        setting_id = "hitmarker_animation_mode",
+                        type = "dropdown",
+                        tooltip = "hitmarker_animation_mode_tooltip",
+                        default_value = "mechanical",
+                        options = copy_options(HITMARKER_ANIM_MODE_OPTIONS),
+                    },
+                    {
+                        setting_id = "hitmarker_size",
+                        type = "numeric",
+                        tooltip = "hitmarker_size_tooltip",
+                        default_value = 100,
+                        range = {50, 300},
+                        step = 5,
+                    },
+                    {
+                        setting_id = "hitmarker_opacity",
+                        type = "numeric",
+                        default_value = 100,
+                        range = {10, 100},
+                        step = 5,
+                    },
+                    {
+                        setting_id = "hitmarker_duration",
+                        type = "numeric",
+                        tooltip = "hitmarker_duration_tooltip",
+                        default_value = 35,
+                        range = {15, 100},
+                        step = 5,
+                    },
+                    {
+                        setting_id = "hitmarker_follow_crosshair",
+                        type = "checkbox",
+                        tooltip = "hitmarker_follow_crosshair_tooltip",
+                        default_value = true,
+                    },
+                    {
+                        setting_id = "hitmarker_hit_colors",
+                        type = "group",
+                        sub_widgets = {
+                            {
+                                setting_id = "hitmarker_color_normal_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_normal_g",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_normal_b",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_weakspot_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_weakspot_g",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_weakspot_b",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_crit_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_crit_g",
+                                type = "numeric",
+                                default_value = 165,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_crit_b",
+                                type = "numeric",
+                                default_value = 0,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_armor_reduced_r",
+                                type = "numeric",
+                                default_value = 163,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_armor_reduced_g",
+                                type = "numeric",
+                                default_value = 226,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_armor_reduced_b",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_armor_blocked_r",
+                                type = "numeric",
+                                default_value = 96,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_armor_blocked_g",
+                                type = "numeric",
+                                default_value = 165,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_armor_blocked_b",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                        },
+                    },
+                    {
+                        setting_id = "hitmarker_kill_colors",
+                        type = "group",
+                        sub_widgets = {
+                            {
+                                setting_id = "hitmarker_color_kill_normal_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_normal_g",
+                                type = "numeric",
+                                default_value = 48,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_normal_b",
+                                type = "numeric",
+                                default_value = 48,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_elite_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_elite_g",
+                                type = "numeric",
+                                default_value = 210,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_elite_b",
+                                type = "numeric",
+                                default_value = 55,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_special_r",
+                                type = "numeric",
+                                default_value = 220,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_special_g",
+                                type = "numeric",
+                                default_value = 70,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_special_b",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_boss_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_boss_g",
+                                type = "numeric",
+                                default_value = 20,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "hitmarker_color_kill_boss_b",
+                                type = "numeric",
+                                default_value = 125,
+                                range = {0, 255},
                             },
                         },
                     },
