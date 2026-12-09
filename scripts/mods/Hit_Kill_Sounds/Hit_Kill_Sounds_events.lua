@@ -398,9 +398,12 @@ local function is_target_valid(breed_or_nil, target_setting)
     return true
 end
 
-local function is_kill_feedback_target_excluded(breed_or_nil)
+local function is_kill_feedback_target_excluded(attacked_unit, breed_or_nil)
     if not breed_or_nil then
-        return true
+        -- 联机客户端在目标已死亡或由 death_manager 接管时，服务端 RPC 会将
+        -- attacked_unit 置为 nil；此类报告仍属于有效敌人击杀，不应误过滤。
+        -- 若 attacked_unit 存在但无 breed（如普通可破坏物/场景 prop），则继续排除。
+        return attacked_unit ~= nil
     end
 
     return Breed.is_player(breed_or_nil) or Breed.is_prop(breed_or_nil) or breed_or_nil.has_scripted_death_sequence == true
@@ -1271,6 +1274,8 @@ local HIT_SOUNDS = {
 }
 
 local BFV_HEADSHOT_ADD_SOUND = "KillSounds/BFV/killsound_bfv_headshotadd.wav"
+-- BFV 载具摧毁音效（未启用连杀音效时作为 Boss 专属击杀音效）
+local BFV_BOSS_KILL_SOUND = "KillSounds/BFV/killsound_bfv_boss.wav"
 
 local KILL_SOUNDS = {
     BF1 = {
@@ -1508,7 +1513,7 @@ local function play_hit_sound(is_headshot, is_melee)
     else
         local sounds = HIT_SOUNDS[game]
         if not sounds then
-            HKS:warning("Hit_Kill_Sounds: 未找到游戏 " .. tostring(game) .. " 的命中音效")
+            HKS:warning("%s", HKS:localize("warning_missing_hit_sound", tostring(game)))
             return false
         end
         local sound_list = sounds[sound_type]
@@ -1528,8 +1533,16 @@ local function play_hit_sound(is_headshot, is_melee)
     return false
 end
 
-local function play_kill_sound(is_headshot)
+local function play_kill_sound(is_headshot, is_boss)
     local TRACKS = HKS.HitKillSoundsPlayer.TRACKS
+    if is_boss and HKS:get("boss_kill_sound_enabled") ~= false and BFV_BOSS_KILL_SOUND then
+        local boss_volume = tonumber(HKS:get("kill_volume")) or 100
+        local boss_kind = is_headshot and "boss_headshot" or "boss_kill"
+        if queue_sound(BFV_BOSS_KILL_SOUND, TRACKS.KILL_NORMAL, boss_volume, AUDIO_PRIORITY.BOSS, boss_kind) then
+            return
+        end
+    end
+
     local game
     local use_normal_sound = is_headshot and HKS:get("kill_headshot_use_normal") == true
 
@@ -1547,7 +1560,7 @@ local function play_kill_sound(is_headshot)
     else
         local sounds = KILL_SOUNDS[game]
         if not sounds then
-            HKS:warning("Hit_Kill_Sounds: 未找到游戏 " .. tostring(game) .. " 的击杀音效")
+            HKS:warning("%s", HKS:localize("warning_missing_kill_sound", tostring(game)))
             return
         end
         local sound_list = sounds[sound_type]
@@ -2090,12 +2103,166 @@ local function submit_bf5_hit_score(attacked_unit, numeric_damage, now, is_kill)
     HKS.HitKillBF5Text.add_hit_damage(effective_damage, max_hp, now, attacked_unit, is_kill)
 end
 
+local function is_scripted_death_finished(attacked_unit, breed_or_nil)
+    if not attacked_unit or not breed_or_nil or not breed_or_nil.has_scripted_death_sequence then
+        return false
+    end
+    local health_ext = ScriptUnit.has_extension(attacked_unit, "health_system")
+    if not health_ext or not health_ext.current_health_percent then
+        return true
+    end
+    local ok, hp_pct = pcall(health_ext.current_health_percent, health_ext)
+    return ok and type(hp_pct) == "number" and hp_pct <= 0
+end
+
+local function compute_hitmarker_impact_weight(attacked_unit, numeric_damage, is_kill)
+    local dmg = tonumber(numeric_damage) or 0
+    if dmg <= 0 then
+        return 1.0
+    end
+
+    local weight_by_dmg = 0.84 + math.min(math.max((dmg - 60) / 850, 0), 1) * 0.44
+    local health_ext = attacked_unit and ScriptUnit.has_extension(attacked_unit, "health_system")
+    if health_ext and health_ext.max_health then
+        local ok, max_hp = pcall(health_ext.max_health, health_ext)
+        if ok and type(max_hp) == "number" and max_hp > 0 then
+            local ratio = dmg / max_hp
+            local weight_by_ratio = 0.84 + math.min(math.max((ratio - 0.08) / 0.37, 0), 1) * 0.44
+            -- 兼顾高血量 Boss 重击（绝对伤害高但占比低）与杂兵/精英高占比一击
+            local best = math.max(weight_by_ratio, weight_by_dmg)
+            if is_kill then
+                best = math.max(best, 1.04)
+            end
+            return math.min(math.max(best, 0.82), 1.32)
+        end
+    end
+
+    if is_kill then
+        weight_by_dmg = math.max(weight_by_dmg, 1.04)
+    end
+    return math.min(math.max(weight_by_dmg, 0.82), 1.32)
+end
+
+local function dispatch_custom_hitmarker(
+    attacked_unit, breed_or_nil, hit_world_position, hit_weakspot,
+    damage, attack_result, damage_efficiency, is_critical_strike
+)
+    local hm_manager = HKS.HitKillHitmarkerManager
+    if not hm_manager or not hm_manager.push_hit then
+        return
+    end
+    if not HKS:get("hitmarker_enabled") then
+        return
+    end
+    if breed_or_nil and Breed.is_player(breed_or_nil) then
+        return
+    end
+    if is_scripted_death_finished(attacked_unit, breed_or_nil) then
+        return
+    end
+
+    local results = AttackSettings.attack_results
+    local efficiencies = AttackSettings.damage_efficiencies
+    if not hit_world_position and attack_result ~= results.died then
+        return
+    end
+
+    local numeric_damage = tonumber(damage) or 0
+    local did_damage = numeric_damage > 0 or damage_efficiency == efficiencies.push
+    local is_weakspot = hit_weakspot == true
+
+    if attack_result == results.died then
+        if numeric_damage <= 0 then
+            return
+        end
+        local tags = breed_or_nil and breed_or_nil.tags or nil
+        local is_boss = is_boss_target(breed_or_nil)
+        local is_special = breed_or_nil ~= nil and (breed_or_nil.special == true or (tags and tags.special == true))
+        local is_elite = breed_or_nil ~= nil and (breed_or_nil.elite == true or (tags and tags.elite == true))
+
+        local color_key = "kill_normal"
+        local priority = 7
+        if is_boss then
+            color_key = "kill_boss"
+            priority = 10
+        elseif is_special then
+            color_key = "kill_special"
+            priority = 9
+        elseif is_elite then
+            color_key = "kill_elite"
+            priority = 8
+        end
+        if is_weakspot then
+            priority = priority + 0.5
+        end
+
+        local shape = is_weakspot and "kill_headshot" or "kill_normal"
+        local impact_weight = compute_hitmarker_impact_weight(attacked_unit, numeric_damage, true)
+        hm_manager.push_hit(shape, color_key, priority, is_boss, true, impact_weight)
+        return
+    end
+
+    local shape = is_weakspot and "weakspot" or "normal"
+    if attack_result == results.blocked or attack_result == results.shield_blocked then
+        hm_manager.push_hit(shape, "hit_armor_blocked", 1, false, false, 1.0)
+        return
+    end
+
+    if attack_result ~= results.damaged
+        and attack_result ~= results.shield_absorbed
+        and attack_result ~= results.toughness_absorbed then
+        return
+    end
+
+    if not did_damage or damage_efficiency == efficiencies.negated then
+        hm_manager.push_hit(shape, "hit_armor_blocked", 1, false, false, 1.0)
+        return
+    end
+
+    local impact_weight = compute_hitmarker_impact_weight(attacked_unit, numeric_damage, false)
+    if is_critical_strike == true then
+        hm_manager.push_hit(shape, "hit_crit", 5, false, false, impact_weight)
+    elseif is_weakspot then
+        hm_manager.push_hit(shape, "hit_weakspot", 4, false, false, impact_weight)
+    elseif damage_efficiency == efficiencies.reduced then
+        hm_manager.push_hit(shape, "hit_armor_reduced", 2, false, false, impact_weight)
+    else
+        hm_manager.push_hit(shape, "hit_normal", 3, false, false, impact_weight)
+    end
+end
+
 -- 处理攻击结果的内部函数
-local function handle_attack_result(damage_profile, attacked_unit, attacking_unit, _attack_direction, _hit_world_position, hit_weakspot, damage, attack_result, attack_type, _damage_efficiency, _is_critical_strike)
+local function handle_attack_result(damage_profile, attacked_unit, attacking_unit, _attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike)
     -- 总开关关闭时静默
     if not HKS:get("enabled") then
         return
     end
+
+    -- 检查是否是本地玩家攻击
+    local local_player = Managers.player and Managers.player:local_player_safe(1)
+    if not local_player or not local_player.player_unit then
+        return
+    end
+
+    if attacking_unit ~= local_player.player_unit then
+        return
+    end
+
+    -- 获取breed信息
+    local unit_data_extension = attacked_unit and ScriptUnit.has_extension(attacked_unit, "unit_data_system")
+    local breed_or_nil = unit_data_extension and unit_data_extension:breed()
+
+    -- 自定义击中反馈必须在 numeric_damage <= 0 早退之前分流，以完整支持 0 伤害格挡/免疫护甲与推搡。
+    dispatch_custom_hitmarker(
+        attacked_unit,
+        breed_or_nil,
+        hit_world_position,
+        hit_weakspot,
+        damage,
+        attack_result,
+        damage_efficiency,
+        is_critical_strike
+    )
 
     -- §11.B 同伴攻击判定（保留 Adamant 狗，并精确识别 Servo skull 直接伤害）
     local damage_profile_name = damage_profile and damage_profile.name
@@ -2110,23 +2277,9 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         return
     end
 
-    -- 检查是否是本地玩家攻击
-    local local_player = Managers.player and Managers.player:local_player_safe(1)
-    if not local_player or not local_player.player_unit then
-        return
-    end
-
-    if attacking_unit ~= local_player.player_unit then
-        return
-    end
-
     -- AttackReportManager 不传运行时 damage_type；电击来源依赖 profile name，
     -- primer_stun 依赖 attack_type，通用 DoT 使用精确 profile 或明确的 damage_type。
     local is_dot_damage = is_dot_damage_profile(damage_profile, attack_type)
-
-    -- 获取breed信息
-    local unit_data_extension = ScriptUnit.has_extension(attacked_unit, "unit_data_system")
-    local breed_or_nil = unit_data_extension and unit_data_extension:breed()
 
     -- 如果是击杀
     if attack_result == AttackSettings.attack_results.died then
@@ -2136,7 +2289,7 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         end
 
         -- 过滤玩家、自伤/友伤和普通 prop；living_prop 保持原有行为。
-        if is_kill_feedback_target_excluded(breed_or_nil) then
+        if is_kill_feedback_target_excluded(attacked_unit, breed_or_nil) then
             return
         end
 
@@ -2279,10 +2432,10 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
             _valorant_on_icon_kill(is_kill_headshot, valorant_icon_streak_count, now)
         end
 
-        -- BF5 音效：仅当 CF 音效未激活时（叠加 kill_sound_target_valid）
+        -- 常规/BFV Boss 音效：仅当 CF / Valorant 连杀音效均未激活时（叠加 kill_sound_target_valid）
         if not cf_sound_active and not valorant_sound_active and kill_sound_target_valid and dot_sound_allowed and
             companion_kill_sound_allowed and melee_kill_sound_allowed and HKS:get("kill_sound_enabled") then
-            play_kill_sound(is_kill_headshot)
+            play_kill_sound(is_kill_headshot, is_boss)
         end
 
         -- BF5 图标：仅当 CF / Valorant 图标未激活时（叠加 kill_icon_target_valid）
@@ -2344,7 +2497,7 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
     end
 
     -- BF5 击中加分：独立于 hit_sound_enabled，避免关闭命中音效时误停 BF5 击中加分。
-    if VALID_HIT_RESULTS[attack_result] and not is_kill_feedback_target_excluded(breed_or_nil) and
+    if VALID_HIT_RESULTS[attack_result] and not is_kill_feedback_target_excluded(attacked_unit, breed_or_nil) and
         HKS:get("kill_icon_style") == "BF5" and HKS:get("kill_icon_enabled") then
         local hit_icon_target_valid = is_target_valid(breed_or_nil, HKS:get("kill_icon_target") or "all")
         local hit_dot_allowed = not (is_dot_damage and not HKS:get("kill_dot_icon"))
@@ -2410,6 +2563,16 @@ HKS.HitKillSoundsEvents.init_damage_hooks = function()
     HKS:hook(CLASS.AttackReportManager, "add_attack_result", function(func, self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike, ...)
         func(self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike, ...)
         handle_attack_result(damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike)
+    end)
+
+    -- 自定义击中反馈就绪后接管原生命中指示器；未开启或异步加载未就绪时自动透传原版。
+    HKS:hook(CLASS.HudElementCrosshair, "hit_indicator", function(func, self)
+        local hm_manager = HKS.HitKillHitmarkerManager
+        if hm_manager and hm_manager.is_ready_for_override and hm_manager.is_ready_for_override() then
+            return nil, nil, nil
+        end
+
+        return func(self)
     end)
 
     -- 钩住 Wwise 事件触发器，按 setting 静音游戏自带的命中/击杀音效。

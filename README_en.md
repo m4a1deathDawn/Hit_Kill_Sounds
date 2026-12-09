@@ -2,15 +2,16 @@
 
 [English](README_en.md) | [简体中文](README.md)
 
-**Current version: v1.5.9**
+**Current version: v1.6.0**
 
-Adds multi-game **hit and kill sounds**, **kill icon & banner HUDs** (BFV / BF1 / CF / Valorant), a **Battlefield 4-style text kill feed and score tally**, **custom audio packs (UserAudio)**, and **custom Mourningstar hub BGM** to Warhammer 40,000: Darktide.
+Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kill icon & banner HUDs** (BFV / BF1 / CF / Valorant), a **Battlefield 4-style text kill feed and score tally**, **custom audio packs (UserAudio)**, and **custom Mourningstar hub BGM** to Warhammer 40,000: Darktide.
 
 ### Highlights
 
 - **18 Built-in Game Sound Sources + Custom Audio Pack**: Mix and match 6 independent audio slots (normal hit, weakspot hit, normal/weakspot melee hit, normal kill, headshot kill) with optional native game hit/kill sound muting.
 - **4 Distinct Kill Icon HUD Styles**: Battlefield V HD queued skulls (with a 12-tooth destroy-vehicle Boss gear, adaptive staggered spawning, settle-triggered thinning shockwave, staggered fade wave, and centered 3-tier BFV text kill/hit score feedback), Battlefield 1 dual-box kill banner (with vertical center-outward unfold/collapse & synchronized text compression, a unified full-card 45° left-to-right light sweep, exact all-class weapon/blitz/ability/DoT/companion attribution, and a horde-safe priority queue), CrossFire killstreak badges, and Valorant killstreak emblems with particle effects.
 - **Battlefield 4-Style Text Kill Feed**: Works standalone (no killstreak toggle required), featuring a top-down cascade, two-stage terminal typewriter transform (`[Weapon / Kill Method]` + bright red victim name), and authentic no-plus-sign cumulative tally.
+- **Custom Crosshair Hitmarker**: Opt-in lossless replacement for Darktide's native hit indicator (preserving crosshairs and third-party crosshair mods), featuring 3 built-in `512×512` dual-layer styles (Tactical Modern / Battlefield 2042 Native / Darktide Native Enhanced), 3 animation modes (default Mechanical Spread with 4-quadrant 45° radial recoil, kill echo wave, damage-scaled punch, and blocked recoil), 4 distinct shapes (normal hit, weakspot hit, normal kill, headshot kill), 5 customizable hit colors + 4 enemy-tier kill colors, `0.5–3.0x` size scaling, and live crosshair tracking.
 - **Zero-Lua Custom Audio**: Drop in WAV or MP3 files and edit plain-text playlists to customize hit sounds, kill sounds, and Mourningstar hub BGM without touching Lua.
 
 ### Table of Contents
@@ -53,10 +54,11 @@ Adds multi-game **hit and kill sounds**, **kill icon & banner HUDs** (BFV / BF1 
 | Master toggle & killstreak window | General Settings | Controls the master switch, independent killstreak counters, reset window (`1.0–3.0s`), and streak cap (`10–30`) |
 | BF4 text kill feed & score tally | Battlefield 4-style Text Kill Feed | Off by default; runs standalone (no killstreak needed), with cascade direction, kill-line transform mode, weapon/victim toggles, and layout |
 | Ranged & melee hit sounds | Hit Sound Settings | Independent selectors for normal/weakspot and melee normal/weakspot hits, sharing hit volume and cooldown |
-| Normal, headshot & melee kill sounds | Kill Sound Settings | Separate normal/headshot sources and volumes, melee kill toggle, plus CF / Valorant killstreak announcements |
+| Normal, headshot, melee & Boss kill sounds | Kill Sound Settings | Separate normal/headshot sources and volumes, melee kill toggle, dedicated BFV vehicle-destroyed Boss kill sound when no killstreak sound is active (on by default, follows kill volume), plus CF / Valorant killstreak announcements |
 | Original game hit/kill sounds | Hit / Kill Sound Settings | Independently keep or mute Darktide's built-in hit and kill sounds |
 | DoT, companion & target filters | Matching Sound / Icon / BF4 groups | Separate controls for damage-over-time, companions (Cyber-Mastiff / Servo-Skull), and eligible enemy tiers |
 | BFV / BF1 / CF / Valorant icons | Kill Icon Settings | Switch icon style and tune opacity, size, position, colors, duration, and visual effects |
+| Custom crosshair hitmarker | Custom Hitmarker Settings | Off by default; cleanly replaces Darktide's native hit indicator with 3 styles, 3 animation modes, `0.5–3.0x` scaling, crosshair tracking, and 9 customizable hit/kill colors |
 | Mourningstar hub BGM | Custom Mourningstar BGM | Off by default; plays only in the regular Mourningstar hub (`hub`) |
 | Your own hit/kill sounds | Sound source dropdowns | Choose **Custom Audio Pack** and place WAV files and playlists in `UserAudio/` |
 
@@ -111,6 +113,16 @@ Turn on **Enable Independent Killstreak Counters** under **General Settings**, s
 
 > **Independent counters**: BF4 multikills, CF sounds, CF icons, Valorant sounds, and Valorant icons each maintain separate counters and target filters—they do not need to stay synchronized.
 
+### Custom Crosshair Hitmarker
+
+Enable under **Custom Hitmarker Settings** to seamlessly replace Darktide's native crosshair hit indicator without disturbing the crosshair itself or third-party crosshair mods (turning it off or disabling the mod immediately restores the native indicator). Works completely independently of sound and kill-icon toggles.
+
+- **3 Built-in HD Styles & 4 Distinct Shapes**: Includes **Tactical Modern (Default)**, **Battlefield 2042 Native**, and **Darktide Native Enhanced**, each shipped as `512×512` pure-white fill + dark outline dual-layer PNGs distinguishing **Normal Hit**, **Weakspot (Headshot) Hit**, **Normal Kill**, and **Headshot Kill**.
+- **9 Customizable RGB Colors**:
+  - **5 Hit Colors**: Normal Hit (vanilla white), Weakspot Hit (vanilla white, independently customizable), Critical Hit (vanilla orange), Armor Reduced (vanilla ice blue), and Blocked / Negated (vanilla deep blue, covering 0-damage carapace deflection, Bulwark shields, and Captain/Twin void shields), evaluated as `Blocked/Negated > Critical > Weakspot > Armor Reduced > Normal` with tiered high-priority lock windows (`0.08s` hits / `0.16s` kills / `0.22s` Boss kills).
+  - **4 Enemy-Tier Kill Colors**: Normal Enemy (classic red), Elite Enemy (gold), Specialist Enemy (neon purple), and Boss Enemy (crimson magenta), all fully customizable via RGB sliders.
+- **Tuning**: 3 animation modes (**Mechanical Spread (Default)** with 4-quadrant 45° radial kick, zero-rotation kill outward drift & echo wave, damage-scaled punch, blocked recoil, and rapid-fire cadence pulse; **Classic Scale**; **Static Fade**), `50%–300%` (`0.5–3.0x`) size scaling, opacity, display duration (`0.15–1.00s`), and live dynamic crosshair tracking (`use_hud_scale = false`, staying locked to recoil/sway at any HUD scale setting).
+
 ---
 
 ## Supported Sound Sources
@@ -147,8 +159,8 @@ Notes: `→ normal` falls back to that source's normal pool for headshots; `—`
 
 ```text
 UserAudio/
-├─ README_自定义音频.txt      Chinese plain-text guide (v1.5.9)
-├─ README_Custom_Audio.txt  English plain-text guide (v1.5.9)
+├─ README_自定义音频.txt      Chinese plain-text guide (v1.6.0)
+├─ README_Custom_Audio.txt  English plain-text guide (v1.6.0)
 ├─ BGM/
 │  └─ tracks.txt            BGM playlist (comments only by default)
 ├─ Hit/
@@ -245,6 +257,7 @@ Leaving the hub, starting a mission, disabling BGM/master switches, or unloading
 | Custom kill sound replaced by CF/Valorant | **Killstreak Sound Style** is active; set it back to `Off` to test normal kill sources |
 | File or playlist edits do nothing | **Fully exit and restart the game**; check UTF-8 encoding and duplicate extensions like `.wav.wav` |
 | No kill icons | Check `SimpleAssets` load order, Kill Icon toggle, and Kill Icon target filter |
+| Custom Hitmarker not showing or still vanilla | Confirm the **Custom Hitmarker Settings** toggle is on, you are in a mission or Psykhanium (disabled in hub), and `SimpleAssets` is loaded (falls back to native until textures finish loading) |
 | CF / Valorant killstreak features inactive | Enable **Independent Killstreak Counters** in General Settings, then check style and target filters |
 | BF4 text feed does not appear | Check master toggle, BF4 text feed toggle, and BF4 target filter (**no killstreak required**; only Multi Kill rows use it) |
 | Hub BGM plays old six tracks or official music | Confirm regular `hub`, valid MP3 entries in `tracks.txt`, and `SimpleAudio` status; playback failures intentionally restore official music |
@@ -257,7 +270,7 @@ Leaving the hub, starting a mission, disabling BGM/master switches, or unloading
 
 - **Dependencies**: Audio uses **SimpleAudio** and icons use **SimpleAssets**. The legacy HTTP player remains only as an SFX compatibility fallback; release packages with SimpleAudio + SimpleAssets do not need `bin/`. Hub BGM always uses SimpleAudio.
 - **Concurrency & queue**: HKS caps its own short-sound concurrency at 5 hit, 5 kill, and 10 total active voices (pending queue 10, max wait `0.12s`, up to 2 dispatches per frame, `0.03s` min interval) without limiting SimpleAudio globally or BGM.
-- **v1.5.9 validation**: Audited against the full Darktide 1.14.0 release Lua source; all modified Lua files (`Hit_Kill_Sounds.lua`, `Hit_Kill_Sounds_events.lua`, `Hit_Kill_Sounds_audio_backend.lua`, `Hit_Kill_Sounds_score_feed.lua`, `Hit_Kill_Sounds_localization.lua`) and all 17 Lua files pass `luacheck` with 0 errors and 0 warnings with zero new module-level upvalues in `Hit_Kill_Sounds_events.lua`; regression-tested in-game on Darktide 1.14.0 across existing classes and weapons (Dauntless class adaptations verified against 1.14.0 source).
+- **v1.6.0 validation**: Verified against Darktide `1.14.1`; all 18 Lua files pass `luacheck` with 0 errors and 0 warnings, alongside full bilingual localization key/format-specifier verification, 24 `512×512` hitmarker PNG & BFV Boss WAV validation, and in-game testing.
 
 ---
 
@@ -269,7 +282,7 @@ Built-in sounds and icons remain the property of their respective rights holders
 - **Call of Duty sounds**: Activision
 - **The Finals sounds**: Embark Studios
 - **Overwatch sounds**: Blizzard Entertainment
-- **BF1 kill icons/banner, BFV destroy-vehicle Boss icon & Valorant icon/animation references**: [gd656killicon](https://github.com/MinecraftGD656/gd656killicon)
+- **BF1 kill icons/banner, BFV destroy-vehicle Boss icon/sound & Valorant icon/animation references**: [gd656killicon](https://github.com/MinecraftGD656/gd656killicon)
 - **Multi-game hit & kill sounds**: Extracted from [Custom Hitmarker](https://mod.io/g/drg/m/custom-hitmarker)
 - **CF killstreak concept**: Ported from EBuyToDeep_KillFeedBack
 - **Special thanks**:
@@ -286,6 +299,28 @@ This Mod is provided for educational and personal use. Before replacing, sharing
 ---
 
 ## Changelog
+
+### v1.6.0
+
+- **New Custom Crosshair Hitmarker**:
+  - **Lossless native replacement**: Opt-in under **Custom Hitmarker Settings** (off by default); hooks `HudElementCrosshair.hit_indicator` to cleanly suppress Darktide's native hit indicator without disturbing crosshairs or third-party crosshair mods, automatically falling back to native whenever textures are not yet ready or the toggle is turned off.
+  - **3 built-in `512×512` dual-layer styles & 4 distinct shapes**: Ships with **Tactical Modern (Default)**, **Battlefield 2042 Native**, and **Darktide Native Enhanced**, rendered via pure-white fill + dark-outline dual passes with distinct shapes for **Normal Hit**, **Weakspot (Headshot) Hit**, **Normal Kill**, and **Headshot Kill**; default **Mechanical Spread** mode uses 9-pass zero-rotation 4-quadrant UV 45° radial recoil (razor-sharp constant stroke weight with faster high-stiffness kill springs), kill outward drift + decoupled translucent echo wave, damage-scaled impact weight, subtle crit/kill micro-shake, inward clamp + horizontal recoil on blocked hits, and continuous rapid-fire cadence pulse (zero scale creep or release-fade pop), plus **Classic Scale** and **Static Fade** modes.
+  - **9 customizable RGB colors & tiered priority lock**:
+    - 5 hit colors: Normal (vanilla white), Weakspot (vanilla white, independently customizable), Critical (vanilla orange), Armor Reduced (vanilla ice blue), and Blocked / Negated (vanilla deep blue, covering 0-damage carapace deflection, Bulwark shields, and Captain/Twin void shields via `toughness_absorbed`), evaluated as `Blocked/Negated > Critical > Weakspot > Armor Reduced > Normal` with native push & scripted-death parity.
+    - 4 enemy-tier kill colors: Normal (classic red), Elite (gold), Specialist (neon purple), and Boss (crimson magenta), protected by tiered high-priority lock windows (`0.08s` hits / `0.16s` kills / `0.22s` Boss kills).
+  - **Full tuning, recoil tracking & edge-case hardening**: Supports `50%–300%` (`0.5–3.0x`) size scaling, opacity, display duration (`0.15–1.00s`), and live crosshair tracking (`use_hud_scale = false` + guarded `Crosshair.position`, staying locked to recoil/sway at any HUD scale); hardened with DMF enable/disable state syncing, instant state reset on live animation-mode switches, atomic texture cache commits, and clock-safe retry cooldowns.
+- **New Battlefield V Vehicle-Destroyed Boss Kill Sound**:
+  - Added an independent **BFV Boss Kill Sound (Vehicle Destroy)** toggle under **Kill Sound Settings** (on by default): whenever no CF / Valorant killstreak sound is active, killing a Boss (normal or headshot) plays only Battlefield V's vehicle-destroyed sound (`KillSounds/BFV/killsound_bfv_boss.wav`) at top `BOSS` audio priority, following your existing Kill Sound Volume setting.
+
+### v1.5.10
+
+- **English client startup error & full localization hotfix**:
+  - **Fixed unescaped `%` startup error**: Escaped `%` in `bf5_hit_score_enabled.en` (`(% HP)` → `(%% HP)`) in `Hit_Kill_Sounds_localization.lua`, fixing the `[ERROR] (localize) "Enable Enemy Hit Score (% HP)": invalid option '% H' to 'format'` error on English clients since v1.5.8.
+  - **Proper DMF dropdown localization (eliminates `<...>` double-wrapping)**: Updated all dropdown definitions in `Hit_Kill_Sounds_data.lua` to pass localization keys directly to DMF (with per-dropdown shallow copies via `copy_options` to isolate DMF's in-place option localization) and added `duration_1_0s`–`duration_4_5s` keys so options no longer get double-localized or wrapped in `<...>`.
+  - **Localized runtime chat/warning notices & safe printf formatting**: Replaced hardcoded Chinese chat/warning messages in `Hit_Kill_Sounds_assets_backend.lua`, `Hit_Kill_Sounds_audio_backend.lua`, and `Hit_Kill_Sounds_events.lua` with bilingual localization entries; hardened `HKS:echo` / `HKS:info` / `HKS:warning` calls (including `warn_once` in `Hit_Kill_Sounds_bgm.lua`) with `"%s"` format guards so custom BGM paths containing `%` cannot trigger `string.format` errors.
+  - **English copy polish**: Added `(0 = Bottom)` to `bf4_feed_vertical_position.en`, clarified `lobby_bgm_enabled_tooltip.en` (`6 built-in tracks`), unified English `Battlefield V` / `BFV` naming, and updated `kill_icon_enabled` to note both CF and Valorant styles.
+- **Multiplayer nil-unit kill report fix**:
+  - Fixed `is_kill_feedback_target_excluded` in `Hit_Kill_Sounds_events.lua` unconditionally excluding reports whenever `breed_or_nil == nil`: on official multiplayer servers, `AttackReportManager._process_attack_result` nulls `attacked_unit` in `rpc_add_attack_result` once a killed minion is despawned or handed to `death_manager`. Exclusion now only applies when `attacked_unit ~= nil` has no breed (e.g. destructible props), while nil-unit enemy kill reports pass through cleanly to kill sounds, icons, and feeds.
 
 ### v1.5.9
 

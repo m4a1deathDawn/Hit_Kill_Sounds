@@ -63,7 +63,7 @@ local function warn_once(key, message)
     end
 
     warnings[key] = true
-    HKS:warning(message)
+    HKS:warning("%s", message)
 end
 
 local function get_game_mode_name()
