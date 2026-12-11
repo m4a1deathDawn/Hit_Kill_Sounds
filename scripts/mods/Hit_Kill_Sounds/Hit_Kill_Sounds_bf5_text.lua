@@ -1,4 +1,4 @@
--- luacheck: globals get_mod Managers Utf8
+-- luacheck: globals get_mod Managers Utf8 Unit
 local HKS = get_mod("Hit_Kill_Sounds")
 
 local MAX_KILL_QUEUE = 16
@@ -14,6 +14,9 @@ local BONUS_QUIET_HOLD = 2.0
 local BONUS_EXIT_DURATION = 0.45
 local BONUS_SLIDE_SPEED = 18
 local HIT_HOLD_TIMEOUT = 1.5
+local UNIT_CREDIT_TTL = 60.0
+local UNIT_CREDIT_MAX = 128
+local UNIT_CREDIT_PRUNE_INTERVAL = 5.0
 local TOTAL_QUIET_HOLD = 0.35
 local TOTAL_FADE_DURATION = 0.45
 
@@ -26,7 +29,9 @@ local BF5Text = {
     _bonus_idle = 0,
     _hit_hold = nil,
     _hit_remainder = 0,
-    _unit_hit_credits = setmetatable({}, {__mode = "k"}),
+    _unit_hit_credits = {},
+    _unit_hit_credits_count = 0,
+    _unit_hit_credits_last_prune = 0,
     _combo = 0,
     _last_kill_time = nil,
     _total_target = 0,
@@ -238,6 +243,39 @@ local function clear_unit_hit_credits()
     for unit in pairs(credits) do
         credits[unit] = nil
     end
+    BF5Text._unit_hit_credits_count = 0
+    BF5Text._unit_hit_credits_last_prune = 0
+end
+
+local function prune_unit_hit_credits(now, force)
+    if not force and
+        BF5Text._unit_hit_credits_count < UNIT_CREDIT_MAX and
+        (now - BF5Text._unit_hit_credits_last_prune) < UNIT_CREDIT_PRUNE_INTERVAL then
+        return
+    end
+    BF5Text._unit_hit_credits_last_prune = now
+    local credits = BF5Text._unit_hit_credits
+    local remaining = 0
+    local oldest_unit = nil
+    local oldest_t = math.huge
+    for unit, rec in pairs(credits) do
+        local expired = (now - (rec.last_t or 0)) > UNIT_CREDIT_TTL
+        local alive = Unit and Unit.alive and Unit.alive(unit)
+        if expired or not alive then
+            credits[unit] = nil
+        else
+            remaining = remaining + 1
+            if (rec.last_t or 0) < oldest_t then
+                oldest_t = rec.last_t or 0
+                oldest_unit = unit
+            end
+        end
+    end
+    if remaining > UNIT_CREDIT_MAX and oldest_unit then
+        credits[oldest_unit] = nil
+        remaining = remaining - 1
+    end
+    BF5Text._unit_hit_credits_count = remaining
 end
 
 BF5Text.clear_hit_hold = function()
@@ -333,23 +371,50 @@ BF5Text.add_hit_damage = function(damage, max_health, now, attacked_unit, is_kil
     local dmg = tonumber(damage) or 0
     local max_hp = tonumber(max_health) or 0
     if dmg <= 0 or max_hp <= 0 then
-        if attacked_unit and is_kill then
+        if attacked_unit and is_kill and BF5Text._unit_hit_credits[attacked_unit] ~= nil then
             BF5Text._unit_hit_credits[attacked_unit] = nil
+            BF5Text._unit_hit_credits_count = math.max(0, BF5Text._unit_hit_credits_count - 1)
         end
         return false
     end
     now = tonumber(now) or now_time()
 
     local credits = BF5Text._unit_hit_credits
-    local prev_credit = attacked_unit and credits[attacked_unit] or 0
+    local existing = attacked_unit and credits[attacked_unit] or nil
+    local prev_credit = 0
+    if existing then
+        if (now - (existing.last_t or 0)) <= UNIT_CREDIT_TTL then
+            prev_credit = existing.credit or 0
+        else
+            credits[attacked_unit] = nil
+            BF5Text._unit_hit_credits_count = math.max(0, BF5Text._unit_hit_credits_count - 1)
+            existing = nil
+        end
+    end
     local remaining_cap = math.max(0, 100 - prev_credit)
     local exact_points = math.min(remaining_cap, (dmg / max_hp) * 100)
 
     if attacked_unit then
         if is_kill then
-            credits[attacked_unit] = nil
+            if existing then
+                credits[attacked_unit] = nil
+                BF5Text._unit_hit_credits_count = math.max(0, BF5Text._unit_hit_credits_count - 1)
+            end
         else
-            credits[attacked_unit] = prev_credit + exact_points
+            if existing then
+                existing.credit = prev_credit + exact_points
+                existing.last_t = now
+            else
+                if BF5Text._unit_hit_credits_count >= UNIT_CREDIT_MAX then
+                    prune_unit_hit_credits(now, true)
+                end
+                credits[attacked_unit] = {
+                    credit = prev_credit + exact_points,
+                    last_t = now,
+                }
+                BF5Text._unit_hit_credits_count = BF5Text._unit_hit_credits_count + 1
+            end
+            prune_unit_hit_credits(now, false)
         end
     end
 
@@ -419,13 +484,21 @@ BF5Text.update = function(dt, now, kill_duration)
         end
         if now - hold.last_at >= HIT_HOLD_TIMEOUT then
             local final_points = math.max(1, math.floor(hold.points + 0.5))
+            -- 保持现有加分行的视觉槽位连续：slot_offset 将从 1 变为 0，先将 display_slot + 1 抵消。
+            local existing_lines = BF5Text._bonus_lines
+            for i = 1, #existing_lines do
+                existing_lines[i].display_slot = (existing_lines[i].display_slot or existing_lines[i].slot or i) + 1
+            end
             BF5Text._hit_hold = nil
             BF5Text._hit_remainder = 0
-            insert_bonus_line({
+            local frozen_hold = {
                 label = hold.label,
                 points = final_points,
                 text = hold.label .. " +" .. tostring(final_points),
-            }, true)
+            }
+            insert_bonus_line(frozen_hold, true)
+            -- ENEMY HIT 原本就在槽位 1 处于不透明状态，落位后跳过 0->1 渐显避免闪暗。
+            frozen_hold.age = 0.08
         end
     end
 

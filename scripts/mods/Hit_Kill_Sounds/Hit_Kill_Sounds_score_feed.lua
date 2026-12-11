@@ -175,11 +175,14 @@ local function event_color(event_key)
     return copy_color(EVENT_COLORS[event_key] or EVENT_COLORS.bf4_feed_enemy_killed)
 end
 
+local visible_list_scratch = {}
+
 local function refresh_visible_targets(current_time)
     current_time = tonumber(current_time) or now_time()
     local line_height = ScoreFeed._line_height
     local direction = get_direction()
-    local visible_list = {}
+    local visible_list = visible_list_scratch
+    table_clear(visible_list)
 
     for _, entry in ipairs(ScoreFeed._entries) do
         if current_time >= (entry.reveal_at or 0) then
@@ -581,9 +584,6 @@ local function update_tally(step_dt, current_time)
 end
 
 function ScoreFeed.update(dt)
-    sync_line_height()
-    local step_dt = positive_dt(dt)
-
     if not is_feed_enabled() then
         if #ScoreFeed._entries > 0 or ScoreFeed._tally.fade_state ~= "hidden" then
             ScoreFeed.clear()
@@ -592,11 +592,18 @@ function ScoreFeed.update(dt)
         return
     end
 
-    local current_time = now_time()
+    if #ScoreFeed._entries == 0 and ScoreFeed._tally.fade_state == "hidden" then
+        return
+    end
+
+    sync_line_height()
+    local step_dt = positive_dt(dt)
 
     if step_dt <= 0 then
         return
     end
+
+    local current_time = now_time()
 
     update_entries(step_dt, current_time)
     update_tally(step_dt, current_time)

@@ -2,13 +2,13 @@
 
 [English](README_en.md) | [简体中文](README.md)
 
-**Current version: v1.6.0**
+**Current version: v1.6.1**
 
 Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kill icon & banner HUDs** (BFV / BF1 / CF / Valorant), a **Battlefield 4-style text kill feed and score tally**, **custom audio packs (UserAudio)**, and **custom Mourningstar hub BGM** to Warhammer 40,000: Darktide.
 
 ### Highlights
 
-- **18 Built-in Game Sound Sources + Custom Audio Pack**: Mix and match 6 independent audio slots (normal hit, weakspot hit, normal/weakspot melee hit, normal kill, headshot kill) with optional native game hit/kill sound muting.
+- **18 Built-in Game Sound Sources + Custom Audio Pack**: Mix and match independent slots for normal hit, weakspot hit, normal/weakspot melee hit, normal kill, and headshot kill—plus independent Elite/Special kill sound sources and dedicated Boss kill sound when killstreak sounds are inactive—with optional native game hit/kill sound muting.
 - **4 Distinct Kill Icon HUD Styles**: Battlefield V HD queued skulls (with a 12-tooth destroy-vehicle Boss gear, adaptive staggered spawning, settle-triggered thinning shockwave, staggered fade wave, and centered 3-tier BFV text kill/hit score feedback), Battlefield 1 dual-box kill banner (with vertical center-outward unfold/collapse & synchronized text compression, a unified full-card 45° left-to-right light sweep, exact all-class weapon/blitz/ability/DoT/companion attribution, and a horde-safe priority queue), CrossFire killstreak badges, and Valorant killstreak emblems with particle effects.
 - **Battlefield 4-Style Text Kill Feed**: Works standalone (no killstreak toggle required), featuring a top-down cascade, two-stage terminal typewriter transform (`[Weapon / Kill Method]` + bright red victim name), and authentic no-plus-sign cumulative tally.
 - **Custom Crosshair Hitmarker**: Opt-in lossless replacement for Darktide's native hit indicator (preserving crosshairs and third-party crosshair mods), featuring 3 built-in `512×512` dual-layer styles (Tactical Modern / Battlefield 2042 Native / Darktide Native Enhanced), 3 animation modes (default Mechanical Spread with 4-quadrant 45° radial recoil, kill echo wave, damage-scaled punch, and blocked recoil), 4 distinct shapes (normal hit, weakspot hit, normal kill, headshot kill), 5 customizable hit colors + 4 enemy-tier kill colors, `0.5–3.0x` size scaling, and live crosshair tracking.
@@ -54,7 +54,7 @@ Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kil
 | Master toggle & killstreak window | General Settings | Controls the master switch, independent killstreak counters, reset window (`1.0–3.0s`), and streak cap (`10–30`) |
 | BF4 text kill feed & score tally | Battlefield 4-style Text Kill Feed | Off by default; runs standalone (no killstreak needed), with cascade direction, kill-line transform mode, weapon/victim toggles, and layout |
 | Ranged & melee hit sounds | Hit Sound Settings | Independent selectors for normal/weakspot and melee normal/weakspot hits, sharing hit volume and cooldown |
-| Normal, headshot, melee & Boss kill sounds | Kill Sound Settings | Separate normal/headshot sources and volumes, melee kill toggle, dedicated BFV vehicle-destroyed Boss kill sound when no killstreak sound is active (on by default, follows kill volume), plus CF / Valorant killstreak announcements |
+| Normal, headshot, Elite/Special & Boss kill sounds | Kill Sound Settings | Separate normal/headshot sources and volumes, melee kill toggle, independent Elite & Special kill sound sources plus dedicated BFV vehicle-destroyed Boss kill sound when killstreak sounds are inactive (Boss on by default, follows kill volume), and CF / Valorant killstreak announcements |
 | Original game hit/kill sounds | Hit / Kill Sound Settings | Independently keep or mute Darktide's built-in hit and kill sounds |
 | DoT, companion & target filters | Matching Sound / Icon / BF4 groups | Separate controls for damage-over-time, companions (Cyber-Mastiff / Servo-Skull), and eligible enemy tiers |
 | BFV / BF1 / CF / Valorant icons | Kill Icon Settings | Switch icon style and tune opacity, size, position, colors, duration, and visual effects |
@@ -72,12 +72,12 @@ Hit sounds, kill sounds, kill icons, and the BF4 text feed can all be toggled in
 
 Recreates Battlefield V's horizontal kill-icon queue and centered 3-tier score feedback with `512×512` fringe-free Lanczos-3 HD textures (V-notch normal skull, lightning-crack headshot skull, and a dedicated 12-tooth destroy-vehicle gear icon for Boss / Monster / Captain kills).
 
-- **High-impact kinetics & adaptive queue**: 10 main slots + 8 leaving-transition slots + 4 detached shockwave slots, powered by an adaptive staggered multi-kill queue (`0ms` first-kill response, `0.095s → 0.035s` dynamic cadence during horde bursts, priority protection for `Boss > Headshot > Normal`). Features translucent high-scale entry slams (`0.15 → 1.0` scale-coupled opacity + peak micro-hold), headshot (`1.12x`) and Boss (`1.16x` + `45°` spin settle) two-stage micro-rebound, a **settle-triggered single-ring morphing shockwave** (outer-radius-locked bold/thin alpha-preserving cross-fade expanding to `4.15x`, finishing cleanly in place via the detached ripple pool on eviction or handoff), staggered fade-out waves with seamless handoff on new kills, and `54%` max-row-width dynamic spacing compression.
+- **High-impact kinetics & adaptive queue**: 10 main slots + 8 leaving-transition slots + 4 detached shockwave slots, powered by an adaptive staggered multi-kill queue (`0ms` first-kill response, `0.095s → 0.035s` dynamic cadence during horde bursts, priority protection for `Boss > Special > Elite > Normal` with headshot tie-break). Features translucent high-scale entry slams (`0.15 → 1.0` scale-coupled opacity + peak micro-hold), headshot (`1.12x`) and Boss (`1.16x` + `45°` spin settle) two-stage micro-rebound, a **settle-triggered single-ring morphing shockwave** (outer-radius-locked bold/thin alpha-preserving cross-fade expanding to `4.15x`, finishing cleanly in place via the detached ripple pool on eviction or handoff), staggered fade-out waves with seamless handoff on new kills, and `54%` max-row-width dynamic spacing compression.
 - **Centered 3-tier BFV text kill feedback (on by default, independently toggleable)**: Automatically anchors below the BFV kill icons following their position, scale, opacity, duration, and target filters with screen-edge safety clamping, styled in authentic BFV crisp white with drop shadows:
   1. **Kill main line**: Displays `Victim [Kill Method] +Score` (reusing exact all-class weapon/blitz/ability/DoT/companion attribution; Normal `+100`, Elite `+200`, Special `+250`, Boss `+500`) with horde-adaptive fast-switching.
   2. **Rolling total score**: Large thousand-separated total with smooth rolling catch-up and graceful idle fade-out.
   3. **Bonus lines stack (up to 3 rows)**: Includes **Headshot (`+50`)**, an independent `5.0s` **multi-kill streak bonus** (Double / Triple / Quad / Five / Multi Kill), and an optional **Enemy Hit Score** (`ENEMY HIT +N` scaled by `% max HP` dealt across both non-lethal hits and killing blows, with per-unit credit capping and overkill subtraction so each enemy sums cleanly to `+100` plus a fractional remainder accumulator so light hits on high-HP Bosses never round away; pins at row 1 while firing, drops into the fading stack after `1.5s`, and is fully decoupled from hit-sound toggles).
-- **Customization**: Opacity, separate Normal/Headshot/Boss RGB sliders, Boss gear toggle, horizontal/vertical position, icon scale (`0.5–2.0x`), display duration (`1.0–3.0s`), plus BFV text kill feedback toggle, enemy hit score toggle, and text size (`50%–150%`).
+- **Customization**: Icon Color Mode (Classic / Enemy Tier), opacity, separate Normal/Headshot/Elite/Special/Boss RGB sliders, Boss gear toggle, horizontal/vertical position, icon scale (`0.5–2.0x`), display duration (`1.0–3.0s`), plus BFV text kill feedback toggle, enemy hit score toggle, and text size (`50%–150%`).
 
 ### Battlefield 1 (BF1) Kill Icons and Dual-Box Kill Banner
 
@@ -85,7 +85,7 @@ Recreates Battlefield 1's iconic lower-center dual-box kill banner with three `2
 
 - **Dual-box banner & all-class kill attribution**: A darker square icon box on the left (with a side status accent bar) pairs seamlessly with a dynamically sized info box on the right displaying the localized victim name, kill method, and right-hand value (defaults to BF1 classic kill score; switchable to target max health, killing blow damage, or hidden). Kill attribution routes by exact `damage_profile` across melee/ranged weapons, weapon-specific explosions (Rumbler, Bolters, Plasma, Force Staffs, Power Mauls, etc.), all classes' blitzes and combat abilities (resolved via native `ArchetypeTalents` localization), DoT types (Bleed/Burn/Soulblaze/Toxin/Electrocution/Corruption/Holy), environmental barrels, and Cyber-Mastiff/Servo-Skull companions.
 - **Authentic BF1 kinetics & horde-safe priority queue**: Recreates Battlefield 1's signature **vertical center-outward unfold** (`0.13s` `EaseOutQuart`) and **vertical center-inward collapse** (`0.20s`, with font sizes and row spacing compressing into the centerline alongside the card without overflowing, plus smooth mid-exit reopen on chained kills). Right after opening (and on multi-kill refreshes), a **unified 45° left-to-right light sweep** glides cleanly across the entire card—emblem, divider, victim name, weapon, and score—analytically clipped to the card edges at a true 45° angle regardless of banner width and pixel-locked to 3 silhouette-masked emblem sheen atlases with adaptive contrast for pure-white/gold/custom colors (transparent `icon_only` mode automatically shows emblem-silhouette sheen only). Includes headshot two-stage slam with warm-white glow, Boss 8-tooth gear vertical unfold followed by `45°` spin settle and `1.35x` extended hold, plus a cap-4 priority short queue (`Boss > Special > Elite > Headshot > Normal`) that merges rapid low-tier horde kills into an `xN` badge while supporting urgent preemption (`0.08s`) and Boss hold protection (`0.65s`).
-- **Customization**: Full Kill Banner / Icon Box Only modes, victim color mode (Classic BF1 Red or enemy tier), Boss gear toggle, banner background opacity, Normal/Headshot/Boss RGB sliders, plus BFV-aligned opacity, horizontal/vertical position, size (`0.5–2.0x`), and display duration (`1.0–4.5s`).
+- **Customization**: Full Kill Banner / Icon Box Only modes, victim color mode (Classic BF1 Red or enemy tier), Icon Color Mode (Classic / Enemy Tier), Boss gear toggle, banner background opacity, Normal/Headshot/Elite/Special/Boss RGB sliders, plus BFV-aligned opacity, horizontal/vertical position, size (`0.5–2.0x`), and display duration (`1.0–4.5s`).
 
 ### Battlefield 4 (BF4)-Style Text Kill Feed and Score Tally
 
@@ -159,8 +159,8 @@ Notes: `→ normal` falls back to that source's normal pool for headshots; `—`
 
 ```text
 UserAudio/
-├─ README_自定义音频.txt      Chinese plain-text guide (v1.6.0)
-├─ README_Custom_Audio.txt  English plain-text guide (v1.6.0)
+├─ README_自定义音频.txt      Chinese plain-text guide (v1.6.1)
+├─ README_Custom_Audio.txt  English plain-text guide (v1.6.1)
 ├─ BGM/
 │  └─ tracks.txt            BGM playlist (comments only by default)
 ├─ Hit/
@@ -270,7 +270,7 @@ Leaving the hub, starting a mission, disabling BGM/master switches, or unloading
 
 - **Dependencies**: Audio uses **SimpleAudio** and icons use **SimpleAssets**. The legacy HTTP player remains only as an SFX compatibility fallback; release packages with SimpleAudio + SimpleAssets do not need `bin/`. Hub BGM always uses SimpleAudio.
 - **Concurrency & queue**: HKS caps its own short-sound concurrency at 5 hit, 5 kill, and 10 total active voices (pending queue 10, max wait `0.12s`, up to 2 dispatches per frame, `0.03s` min interval) without limiting SimpleAudio globally or BGM.
-- **v1.6.0 validation**: Verified against Darktide `1.14.1`; all 18 Lua files pass `luacheck` with 0 errors and 0 warnings, alongside full bilingual localization key/format-specifier verification, 24 `512×512` hitmarker PNG & BFV Boss WAV validation, and in-game testing.
+- **v1.6.1 validation**: Audited and updated against Darktide `1.14.2` decompiled source; all 18 Lua files pass `luacheck` with 0 errors and 0 warnings, alongside full 290-key bilingual localization & format-specifier verification.
 
 ---
 
@@ -299,6 +299,24 @@ This Mod is provided for educational and personal use. Before replacing, sharing
 ---
 
 ## Changelog
+
+### v1.6.1
+
+- **Full Custom Enemy-Tier Icon Coloring for Battlefield V (BF5) & Battlefield 1 (BF1)**:
+  - Added independent **Icon Color Mode** (`Classic` default / `Enemy Tier`) plus customizable **Elite RGB** (default gold `255, 210, 55`) and **Special RGB** (default neon purple `220, 70, 255`, aligned with Custom Hitmarker defaults) sliders to both `icon_settings_bf5` and `icon_settings_bf1`.
+  - **Orthogonal dual-channel feedback**: In `Enemy Tier` mode, texture silhouettes continue to distinguish Normal / Headshot / Boss kills while icon colors (including BF5 settle shockwaves, BF1 accent bars / sweep tint / headshot value flash) follow custom Normal / Elite / Special / Boss RGB values (BF1's default white Boss color automatically falls back to crimson in Enemy Tier mode to stand apart from normal enemies).
+  - Upgraded BF5's kill queue priority (`Boss > Special > Elite > Normal`, headshot tie-break) with subtle tier scale emphasis in Enemy Tier mode so Specialist and Elite icons stay protected during horde bursts.
+- **Independent Elite & Special Kill Sound Sources (when Killstreak Sound is Off)**:
+  - Added **Elite Kill Sound Source** and **Special Kill Sound Source** dropdowns under **Kill Sound Settings** (default `Follow Default Kill Sound`, supporting all built-in game sources and `Custom` with automatic headshot/normal variant selection while keeping Boss Kill Sound at top priority).
+  - Refined `AudioBackend` dispatch priority to `BOSS > SPECIAL_KILL > ELITE_KILL > HEADSHOT_KILL / Streak > KILL > Hit` (with BFV's headshot tail inheriting the kill's priority), protecting high-value kill cues from being crowded out by horde fodder kills in the same burst.
+- **Darktide 1.14.2 Weapon & Blitz Attribution Fixes**:
+  - Fixed Hive Scum Chem Grenade gas death explosions (`toxin_death_explosion` -> `primer_explosion` / `primer_explosion_close`) being misattributed to the equipped ranged weapon (e.g. Needle Pistol): resolution now verifies actual loadout (`broker_tox_grenade` vs `needlepistol_p1_m1`) and tracks local throw / special-ammo activity windows.
+  - Fixed cross-class misattribution on shared canister impacts (`fire_grenade_impact`, `frag_grenade_impact`, `adamant_grenade_impact`, etc.) and shared multi-source profiles (`chain_lightning_killing_blow`, `shock_grenade_stun_interval`, `psyker_heavy_swings_shock`, `plasma_overheat`, `ogryn_charge_finish`, `default_grenade`, Mortis Hordes buff explosions); added 8 Darktide 1.14.2 Expedition explosion profiles and fixed `primer_stun` DoT labeling as Electrocution.
+- **Audio Muting, Hit Filtering, HUD & Backend Stability Fixes**:
+  - Fixed `enabled = false` / disabled mod leaving native game hit/kill Wwise sounds muted; aligned hit-sound exclusions with kill/hitmarker paths (excluding self/friendly damage, destructible props, and scripted-death bosses); moved 6 kill-only native Wwise events to the kill mute group and excluded enemy large-caliber bullet surface impacts (`play_bullet_hits_gen_minion`).
+  - Guarded Custom Hitmarker `is_ready_for_override()` on mounted HUD instances and overrode `set_visible(false)` across Custom Hitmarker, BF5, and BF1 HUDs to prevent frozen/stale animations from replaying after death, menus, overlays, or cutscenes.
+  - Fixed BF5 `ENEMY HIT` freeze causing lower bonus rows to jump/overlap, replaced ineffective weak-key `_unit_hit_credits` tracking with bounded/pruned storage, added pre-kill damage observation to fix official multiplayer BF5 overkill clamping, and fixed CF first-kill slam vertical jumping.
+  - Switched `UIHud.init` hook to shallow-copy `elements` (never mutating Darktide's cached HUD element tables or injecting into `spectator_hud`); fixed BF1 texture reload storm & partial-load deadlock, Valorant load deadlock & `is_ok` checks, and legacy HTTP loader guards; hardened Mourningstar Hub BGM against premature `UserAudio` blacklisting during `SimpleAudio` startup, silent stream drops (`is_file_playing` polling), and state-transition track handoffs; synced `bf4_feed_counter` resets, DMF disabled guards, dynamic `AudioBackend` legacy detection & `replace_group` order, `ScoreFeed` idle short-circuiting, and bilingual localization for all BGM / UserAudio warnings.
 
 ### v1.6.0
 
