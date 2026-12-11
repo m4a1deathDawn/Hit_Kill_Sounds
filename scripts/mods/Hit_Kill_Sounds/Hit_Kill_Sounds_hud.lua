@@ -73,6 +73,7 @@ local _settings_cache = {
     enabled = true,
     style = "BF5",
     icon_enabled = true,
+    icon_color_mode = "classic",
     boss_icon_enabled = true,
     text_enabled = true,
     hit_score_enabled = true,
@@ -88,6 +89,12 @@ local _settings_cache = {
     headshot_r = 255,
     headshot_g = 140,
     headshot_b = 20,
+    elite_r = 255,
+    elite_g = 210,
+    elite_b = 55,
+    special_r = 220,
+    special_g = 70,
+    special_b = 255,
     boss_r = 220,
     boss_g = 46,
     boss_b = 38,
@@ -114,6 +121,7 @@ local function refresh_settings_cache()
     c.enabled = HKS:get("enabled") ~= false
     c.style = HKS:get("kill_icon_style")
     c.icon_enabled = HKS:get("kill_icon_enabled") == true
+    c.icon_color_mode = HKS:get("bf5_icon_color_mode") == "enemy_tier" and "enemy_tier" or "classic"
     c.boss_icon_enabled = HKS:get("bf5_boss_icon_enabled") ~= false
     c.text_enabled = HKS:get("bf5_text_feedback_enabled") ~= false
     c.hit_score_enabled = HKS:get("bf5_hit_score_enabled") ~= false
@@ -129,6 +137,12 @@ local function refresh_settings_cache()
     c.headshot_r = tonumber(HKS:get("kill_icon_headshot_color_r")) or 255
     c.headshot_g = tonumber(HKS:get("kill_icon_headshot_color_g")) or 140
     c.headshot_b = tonumber(HKS:get("kill_icon_headshot_color_b")) or 20
+    c.elite_r = tonumber(HKS:get("kill_icon_elite_color_r")) or 255
+    c.elite_g = tonumber(HKS:get("kill_icon_elite_color_g")) or 210
+    c.elite_b = tonumber(HKS:get("kill_icon_elite_color_b")) or 55
+    c.special_r = tonumber(HKS:get("kill_icon_special_color_r")) or 220
+    c.special_g = tonumber(HKS:get("kill_icon_special_color_g")) or 70
+    c.special_b = tonumber(HKS:get("kill_icon_special_color_b")) or 255
     c.boss_r = tonumber(HKS:get("kill_icon_boss_color_r")) or 220
     c.boss_g = tonumber(HKS:get("kill_icon_boss_color_g")) or 46
     c.boss_b = tonumber(HKS:get("kill_icon_boss_color_b")) or 38
@@ -151,13 +165,27 @@ local function compute_stagger_interval(pending_count)
     return 0.035
 end
 
-local function compute_kill_priority(is_headshot, is_boss)
-    if is_boss then
-        return 3
-    elseif is_headshot then
-        return 2
+local function normalize_enemy_tier(enemy_tier, is_boss)
+    if is_boss == true or enemy_tier == "boss" then
+        return "boss"
+    elseif enemy_tier == "special" then
+        return "special"
+    elseif enemy_tier == "elite" then
+        return "elite"
     end
-    return 1
+    return "normal"
+end
+
+local function compute_kill_priority(is_headshot, is_boss, enemy_tier)
+    local tier = normalize_enemy_tier(enemy_tier, is_boss)
+    if tier == "boss" then
+        return 6
+    elseif tier == "special" then
+        return is_headshot and 5 or 4
+    elseif tier == "elite" then
+        return is_headshot and 3 or 2
+    end
+    return is_headshot and 1.5 or 1
 end
 
 local function new_slot()
@@ -165,6 +193,7 @@ local function new_slot()
         active = false,
         is_headshot = false,
         is_boss = false,
+        enemy_tier = "normal",
         start_time = 0,
         target_x = 0,
         current_x = 0,
@@ -189,6 +218,7 @@ local function reset_slot(slot)
     slot.active = false
     slot.is_headshot = false
     slot.is_boss = false
+    slot.enemy_tier = "normal"
     slot.start_time = 0
     slot.target_x = 0
     slot.current_x = 0
@@ -213,6 +243,7 @@ local function new_detached_ripple()
         active = false,
         is_headshot = false,
         is_boss = false,
+        enemy_tier = "normal",
         ripple_start_time = 0,
         x = 0,
         y = 0,
@@ -224,6 +255,7 @@ local function reset_detached_ripple(ripple)
     ripple.active = false
     ripple.is_headshot = false
     ripple.is_boss = false
+    ripple.enemy_tier = "normal"
     ripple.ripple_start_time = 0
     ripple.x = 0
     ripple.y = 0
@@ -234,6 +266,7 @@ local function new_pending_entry()
     return {
         is_headshot = false,
         is_boss = false,
+        enemy_tier = "normal",
         priority = 1,
     }
 end
@@ -292,11 +325,22 @@ local function is_slot_boss_active(slot, boss_enabled)
     return slot ~= nil and slot.is_boss == true and boss_enabled and _textures.boss ~= nil
 end
 
-local function default_slot_base_scale(slot, boss_enabled)
+local function default_slot_base_scale(slot, boss_enabled, icon_color_mode)
     if is_slot_boss_active(slot, boss_enabled) then
         return BOSS_BASE_SCALE
     end
-    return slot.is_headshot and HEADSHOT_BASE_SCALE or NORMAL_BASE_SCALE
+    local mode = icon_color_mode or _settings_cache.icon_color_mode
+    local base = slot.is_headshot and HEADSHOT_BASE_SCALE or NORMAL_BASE_SCALE
+    if mode == "enemy_tier" then
+        if slot.is_boss or slot.enemy_tier == "boss" then
+            base = math.max(base, BOSS_BASE_SCALE)
+        elseif slot.enemy_tier == "special" then
+            base = math.max(base, NORMAL_BASE_SCALE * 1.14)
+        elseif slot.enemy_tier == "elite" then
+            base = math.max(base, NORMAL_BASE_SCALE * 1.08)
+        end
+    end
+    return base
 end
 
 local function slot_pop_ratio(slot, boss_enabled)
@@ -443,6 +487,7 @@ local function detach_slot_ripple(slot, now, y_pos, size_scale, boss_enabled)
     dest.active = true
     dest.is_headshot = slot.is_headshot
     dest.is_boss = use_boss
+    dest.enemy_tier = slot.enemy_tier or "normal"
     dest.ripple_start_time = slot.ripple_start_time
     dest.x = slot.current_x
     dest.y = y_pos
@@ -470,7 +515,11 @@ local function copy_leaving_slot(source, now, leave_mode)
         end
     end
 
-    local default_scale = default_slot_base_scale(source)
+    local default_scale = default_slot_base_scale(
+        source,
+        _settings_cache.boss_icon_enabled,
+        _settings_cache.icon_color_mode
+    )
     local fade_start_alpha = (source.render_alpha ~= nil and source.render_alpha > 0) and source.render_alpha or 1
     local fade_start_scale = (source.render_scale ~= nil and source.render_scale > 0)
         and source.render_scale or default_scale
@@ -480,6 +529,7 @@ local function copy_leaving_slot(source, now, leave_mode)
     destination.leave_mode = leave_mode or "overflow"
     destination.is_headshot = source.is_headshot
     destination.is_boss = source.is_boss == true
+    destination.enemy_tier = source.enemy_tier or "normal"
     destination.start_time = source.start_time
     destination.current_x = source.current_x
     destination.target_x = source.current_x
@@ -535,8 +585,9 @@ end
 manager.copy_overflow_slot = copy_overflow_slot
 manager.update_leaving_slots = update_leaving_slots
 
-local function enqueue_pending(is_headshot, is_boss)
-    local incoming_priority = compute_kill_priority(is_headshot, is_boss)
+local function enqueue_pending(is_headshot, is_boss, enemy_tier)
+    local tier = normalize_enemy_tier(enemy_tier, is_boss)
+    local incoming_priority = compute_kill_priority(is_headshot, is_boss, tier)
     local count = manager._pending_count
 
     if count < MAX_PENDING_QUEUE then
@@ -544,12 +595,13 @@ local function enqueue_pending(is_headshot, is_boss)
         local entry = manager._pending_queue[count]
         entry.is_headshot = is_headshot == true
         entry.is_boss = is_boss == true
+        entry.enemy_tier = tier
         entry.priority = incoming_priority
         manager._pending_count = count
         return true
     end
 
-    -- Queue full: protect higher-priority kills (Boss > Headshot > Normal).
+    -- Queue full: protect higher-priority kills (Boss > Special > Elite > Headshot > Normal).
     local victim_index = nil
     local lowest_priority = math.huge
     for i = 1, count do
@@ -570,6 +622,7 @@ local function enqueue_pending(is_headshot, is_boss)
     end
     recycled.is_headshot = is_headshot == true
     recycled.is_boss = is_boss == true
+    recycled.enemy_tier = tier
     recycled.priority = incoming_priority
     manager._pending_queue[count] = recycled
     return true
@@ -578,23 +631,25 @@ end
 local function dequeue_pending()
     local count = manager._pending_count
     if count <= 0 then
-        return nil, nil
+        return nil, nil, nil
     end
 
     local head = manager._pending_queue[1]
     local is_headshot = head.is_headshot
     local is_boss = head.is_boss
+    local enemy_tier = head.enemy_tier or "normal"
 
     for i = 1, count - 1 do
         manager._pending_queue[i] = manager._pending_queue[i + 1]
     end
     manager._pending_queue[count] = head
     manager._pending_count = count - 1
-    return is_headshot, is_boss
+    return is_headshot, is_boss, enemy_tier
 end
 
-local function spawn_slot_now(is_headshot, is_boss, now, settings)
+local function spawn_slot_now(is_headshot, is_boss, enemy_tier, now, settings)
     settings = settings or refresh_settings_cache()
+    local tier = normalize_enemy_tier(enemy_tier, is_boss)
     local size_scale = settings.size_scale
     local y_pos = compute_y_pos(settings)
 
@@ -634,6 +689,7 @@ local function spawn_slot_now(is_headshot, is_boss, now, settings)
     slot.active = true
     slot.is_headshot = is_headshot == true
     slot.is_boss = is_boss == true
+    slot.enemy_tier = tier
     slot.start_time = now
     slot.current_x = 0
     slot.target_x = 0
@@ -643,7 +699,7 @@ local function spawn_slot_now(is_headshot, is_boss, now, settings)
     slot.fade_start_time = nil
     slot.fade_captured = false
     slot.fade_start_alpha = 1
-    local base_scale = default_slot_base_scale(slot, settings.boss_icon_enabled)
+    local base_scale = default_slot_base_scale(slot, settings.boss_icon_enabled, settings.icon_color_mode)
     slot.fade_start_scale = base_scale
     slot.render_alpha = ENTRY_START_ALPHA
     slot.render_scale = base_scale * slot_pop_ratio(slot, settings.boss_icon_enabled)
@@ -663,23 +719,24 @@ end
 local function drain_pending_queue(now, settings)
     local spawned = 0
     while manager._pending_count > 0 and now >= manager._next_spawn_time and spawned < 2 do
-        local is_headshot, is_boss = dequeue_pending()
-        spawn_slot_now(is_headshot, is_boss, now, settings)
+        local is_headshot, is_boss, enemy_tier = dequeue_pending()
+        spawn_slot_now(is_headshot, is_boss, enemy_tier, now, settings)
         spawned = spawned + 1
         manager._next_spawn_time = now + compute_stagger_interval(manager._pending_count)
     end
     return spawned > 0
 end
 
-manager.show_icon = function(is_headshot, is_boss, kill_ctx)
+manager.show_icon = function(is_headshot, is_boss, kill_ctx, enemy_tier)
     local now = Managers.time:time("main")
     local settings = refresh_settings_cache()
+    local tier = normalize_enemy_tier(enemy_tier or (kill_ctx and kill_ctx.enemy_tier), is_boss)
 
     if manager._pending_count == 0 and now >= manager._next_spawn_time then
-        spawn_slot_now(is_headshot, is_boss, now, settings)
+        spawn_slot_now(is_headshot, is_boss, tier, now, settings)
         manager._next_spawn_time = now + compute_stagger_interval(0)
     else
-        enqueue_pending(is_headshot, is_boss)
+        enqueue_pending(is_headshot, is_boss, tier)
         manager._last_kill_time = now
     end
 
@@ -696,13 +753,32 @@ local function textures_ready()
         and (_textures.circle_thin ~= nil or _textures.circle_bold ~= nil or _textures.circle ~= nil)
 end
 
+local _texture_next_retry_at = 0
+
+local function safe_unload_legacy_texture(url)
+    if Managers and Managers.url_loader and Managers.url_loader.unload_texture then
+        pcall(Managers.url_loader.unload_texture, Managers.url_loader, url)
+    end
+end
+
+local function retry_now_time()
+    if Managers and Managers.time and Managers.time.time then
+        local ok, t = pcall(Managers.time.time, Managers.time, "main")
+        if ok and type(t) == "number" then
+            return t
+        end
+    end
+    return 0
+end
+
 local function preload_textures_legacy()
     if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.start_player then
         HKS.HitKillSoundsPlayer.start_player()
     end
     local host = HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host
-    if not host then
+    if not host or not (Managers and Managers.url_loader and Managers.url_loader.load_texture) then
         _texture_load_state = textures_ready() and "ready" or "idle"
+        _texture_next_retry_at = retry_now_time() + 5.0
         return
     end
     _texture_load_state = "loading"
@@ -720,23 +796,30 @@ local function preload_textures_legacy()
             _texture_load_state = "ready"
         elseif remaining <= 0 then
             _texture_load_state = "idle"
+            _texture_next_retry_at = retry_now_time() + 5.0
         end
     end
     for key, url in pairs(urls) do
         local texture_key = key
-        local promise = Managers.url_loader:load_texture(url)
+        local target_url = url
+        local promise = Managers.url_loader:load_texture(target_url, false)
         if promise and promise.next then
             promise:next(function(data)
-                if data and data.texture then
+                if data and data.is_ok ~= false and data.texture then
                     _textures[texture_key] = data.texture
                     if texture_key == "circle_thin" or texture_key == "circle_bold" then
                         _textures.circle = _textures.circle_thin or _textures.circle_bold
                     end
+                else
+                    safe_unload_legacy_texture(target_url)
                 end
                 on_item_done()
             end)
             if promise.catch then
-                promise:catch(on_item_done)
+                promise:catch(function()
+                    safe_unload_legacy_texture(target_url)
+                    on_item_done()
+                end)
             end
         else
             on_item_done()
@@ -752,6 +835,10 @@ local function preload_textures()
     if _texture_load_state == "loading" then
         return
     end
+    local now = retry_now_time()
+    if now > 0 and now < _texture_next_retry_at then
+        return
+    end
     _texture_load_state = "loading"
     if HKS.HitKillSoundsAssetsBackend then
         HKS.HitKillSoundsAssetsBackend.load_bf5_icons(_textures, function()
@@ -759,8 +846,9 @@ local function preload_textures()
         end, function(ok)
             if ok and textures_ready() then
                 _texture_load_state = "ready"
-            elseif not ok and not (HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host) then
+            elseif not ok then
                 _texture_load_state = textures_ready() and "ready" or "idle"
+                _texture_next_retry_at = retry_now_time() + 5.0
             end
         end)
     else
@@ -929,7 +1017,9 @@ HudHitKillICON.init = function(self, parent, draw_layer, start_scale)
     self._detached_ripples = manager._detached_ripples
     self._was_active = true
     self._has_active_content = false
-    preload_textures()
+    if not (HKS.is_enabled and not HKS:is_enabled()) then
+        preload_textures()
+    end
 end
 
 local function clear_pass_style(style)
@@ -1034,6 +1124,17 @@ local function set_pass_style(style, texture, alpha, r, g, b, size, root_size, z
 end
 
 local function resolve_slot_color(slot, settings, use_boss_icon)
+    if settings.icon_color_mode == "enemy_tier" then
+        local tier = slot.enemy_tier
+        if slot.is_boss or tier == "boss" then
+            return settings.boss_r, settings.boss_g, settings.boss_b
+        elseif tier == "special" then
+            return settings.special_r, settings.special_g, settings.special_b
+        elseif tier == "elite" then
+            return settings.elite_r, settings.elite_g, settings.elite_b
+        end
+        return settings.normal_r, settings.normal_g, settings.normal_b
+    end
     if use_boss_icon then
         return settings.boss_r, settings.boss_g, settings.boss_b
     end
@@ -1041,6 +1142,16 @@ local function resolve_slot_color(slot, settings, use_boss_icon)
         return settings.headshot_r, settings.headshot_g, settings.headshot_b
     end
     return settings.normal_r, settings.normal_g, settings.normal_b
+end
+
+local function resolve_ripple_color(item, settings, use_boss)
+    if settings.icon_color_mode == "enemy_tier" then
+        return resolve_slot_color(item, settings, use_boss)
+    end
+    if use_boss then
+        return settings.boss_r, settings.boss_g, settings.boss_b
+    end
+    return settings.headshot_r, settings.headshot_g, settings.headshot_b
 end
 
 local function compute_entry_state(slot, elapsed, use_boss_icon)
@@ -1228,14 +1339,7 @@ local function update_item(self, slot, index, now, step_dt, y_pos, settings, is_
             clear_widget(icon_widget, circle_widget)
             return true
         end
-        local r, g, b
-        if use_boss_icon then
-            r, g, b = settings.boss_r, settings.boss_g, settings.boss_b
-        elseif slot.is_headshot then
-            r, g, b = settings.headshot_r, settings.headshot_g, settings.headshot_b
-        else
-            r, g, b = settings.normal_r, settings.normal_g, settings.normal_b
-        end
+        local r, g, b = resolve_slot_color(slot, settings, use_boss_icon)
         set_pass_style(
             icon_widget and icon_widget.style and icon_widget.style.icon,
             resolve_slot_texture(slot, use_boss_icon),
@@ -1251,7 +1355,7 @@ local function update_item(self, slot, index, now, step_dt, y_pos, settings, is_
     end
 
     local elapsed = math.max(0, now - slot.start_time)
-    local base_scale = default_slot_base_scale(slot, settings.boss_icon_enabled)
+    local base_scale = default_slot_base_scale(slot, settings.boss_icon_enabled, settings.icon_color_mode)
     local anim_scale, entry_alpha = compute_entry_state(slot, elapsed, use_boss_icon)
     local scale_multiplier = base_scale * anim_scale
     local alpha = entry_alpha
@@ -1315,9 +1419,7 @@ local function update_item(self, slot, index, now, step_dt, y_pos, settings, is_
     )
 
     if needs_ring and slot.ripple_triggered and slot.ripple_start_time then
-        local ring_r = use_boss_icon and settings.boss_r or settings.headshot_r
-        local ring_g = use_boss_icon and settings.boss_g or settings.headshot_g
-        local ring_b = use_boss_icon and settings.boss_b or settings.headshot_b
+        local ring_r, ring_g, ring_b = resolve_ripple_color(slot, settings, use_boss_icon)
         render_dual_rings(
             circle_widget,
             now - slot.ripple_start_time,
@@ -1346,9 +1448,7 @@ local function update_detached_ripples(self, now, settings)
                 clear_widget(nil, circle_widget)
                 scenegraph_dirty = true
             else
-                local ring_r = ripple.is_boss and settings.boss_r or settings.headshot_r
-                local ring_g = ripple.is_boss and settings.boss_g or settings.headshot_g
-                local ring_b = ripple.is_boss and settings.boss_b or settings.headshot_b
+                local ring_r, ring_g, ring_b = resolve_ripple_color(ripple, settings, ripple.is_boss)
                 render_dual_rings(
                     circle_widget,
                     r_elapsed,
@@ -1552,6 +1652,19 @@ HudHitKillICON.update = function(self, dt, t, ui_renderer, render_settings, inpu
 
     if manager._pending_count == 0 and manager._last_kill_time and not manager._fade_wave_active
         and now - manager._last_kill_time >= settings.duration then
+        -- 若因隐藏暂停导致严重超时，直接清场，避免切回存活画面时突然重播退场波。
+        if now - manager._last_kill_time >= settings.duration + NATURAL_FADE_DURATION + 0.5 then
+            manager.clear()
+            if HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear then
+                HKS.HitKillBF5Text.clear()
+            end
+            clear_all_widgets(self)
+            self._update_scenegraph = true
+            self._was_active = false
+            self._has_active_content = false
+            HudHitKillICON.super.update(self, dt, t, ui_renderer, render_settings, input_service)
+            return
+        end
         trigger_fade_wave(now)
     end
 
@@ -1632,6 +1745,19 @@ HudHitKillICON.draw = function(self, dt, t, ui_renderer, render_settings, input_
         return
     end
     HudHitKillICON.super.draw(self, dt, t, ui_renderer, render_settings, input_service)
+end
+
+HudHitKillICON.set_visible = function(self, visible, ui_renderer, use_retained_mode)
+    HudHitKillICON.super.set_visible(self, visible, ui_renderer, use_retained_mode)
+    if not visible then
+        manager.clear()
+        if HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear then
+            HKS.HitKillBF5Text.clear()
+        end
+        clear_all_widgets(self)
+        self._was_active = false
+        self._has_active_content = false
+    end
 end
 
 HudHitKillICON.destroy = function(self, ui_renderer)

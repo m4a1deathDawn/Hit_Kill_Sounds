@@ -8,7 +8,11 @@ local legacy_play_file = player and player.play_file
 local legacy_stop_file = player and player.stop_file
 local legacy_check_player_running = player and player.check_player_running
 local legacy_tracks = player and player.TRACKS
-local legacy_available = player and player.legacy_available == true
+
+local function is_legacy_available()
+    local live_player = HKS.HitKillSoundsPlayer or player
+    return live_player ~= nil and live_player.legacy_available == true and live_player.host ~= nil
+end
 
 local simple_audio = nil
 local using_simple_audio = false
@@ -16,12 +20,14 @@ local using_simple_audio = false
 -- Lower numbers are higher priority. These values are shared by every event entry point.
 AudioBackend.PRIORITY = {
     BOSS = 0,
-    HEADSHOT_KILL = 1,
-    CF_KILL = 1,
-    VALORANT_KILL = 1,
-    KILL = 2,
-    HEADSHOT_HIT = 3,
-    HIT = 4,
+    SPECIAL_KILL = 1,
+    ELITE_KILL = 2,
+    HEADSHOT_KILL = 3,
+    CF_KILL = 3,
+    VALORANT_KILL = 3,
+    KILL = 4,
+    HEADSHOT_HIT = 5,
+    HIT = 6,
 }
 
 -- The queue and voice limits are deliberately small. They protect the native player from
@@ -157,7 +163,7 @@ end
 local function normalize_priority(priority)
     priority = tonumber(priority) or AudioBackend.PRIORITY.HIT
 
-    return math.max(0, math.min(4, priority))
+    return math.max(0, math.min(AudioBackend.PRIORITY.HIT, priority))
 end
 
 local function sound_group(sound_kind)
@@ -497,7 +503,7 @@ local function start_simple_voice(request, now)
 end
 
 local function dispatch_legacy(request)
-    if not legacy_available or not legacy_play_file then
+    if not is_legacy_available() or not legacy_play_file then
         return false
     end
 
@@ -561,7 +567,7 @@ end
 AudioBackend.needs_legacy_player = function()
     refresh_simple_audio()
 
-    return legacy_available and not using_simple_audio
+    return is_legacy_available() and not using_simple_audio
 end
 
 AudioBackend.enqueue = function(path, track_id, volume, priority, sound_kind, replace_group)
@@ -572,7 +578,7 @@ AudioBackend.enqueue = function(path, track_id, volume, priority, sound_kind, re
     refresh_simple_audio()
     drop_expired_requests(current_main_time())
 
-    if not using_simple_audio and not legacy_available then
+    if not using_simple_audio and not is_legacy_available() then
         return false
     end
 
@@ -596,7 +602,20 @@ AudioBackend.enqueue = function(path, track_id, volume, priority, sound_kind, re
         created_at = current_main_time(),
     }
 
-    if #pending_queue >= MAX_PENDING_QUEUE then
+    -- 若待播队列中已存在同 replace_group 条目，先移除同组条目再做容量判定，避免满队时误踢无关请求。
+    local replaced_existing = false
+    if replace_group then
+        for i = #pending_queue, 1, -1 do
+            if pending_queue[i].replace_group == replace_group then
+                replaced_existing = true
+                break
+            end
+        end
+    end
+
+    if replaced_existing then
+        remove_pending_replace_group(replace_group)
+    elseif #pending_queue >= MAX_PENDING_QUEUE then
         local victim_index = find_pending_victim()
         local victim = victim_index and pending_queue[victim_index]
 
@@ -611,8 +630,6 @@ AudioBackend.enqueue = function(path, track_id, volume, priority, sound_kind, re
         statistics.dropped_queue_full = statistics.dropped_queue_full + 1
     end
 
-    -- Replace only once the new request has passed validation and capacity admission.
-    remove_pending_replace_group(replace_group)
     table.insert(pending_queue, request)
     statistics.queued = statistics.queued + 1
     update_peak_counts()
@@ -640,7 +657,7 @@ AudioBackend.update = function(dt)
     cleanup_active_voices(now)
     drop_expired_requests(now)
 
-    if not refresh_simple_audio() and not legacy_available then
+    if not refresh_simple_audio() and not is_legacy_available() then
         clear_pending_queue()
         return
     end
@@ -688,7 +705,7 @@ AudioBackend.stop_file = function(track_id)
         end
     end
 
-    if legacy_available and legacy_stop_file then
+    if is_legacy_available() and legacy_stop_file then
         pcall(legacy_stop_file, track_id)
     end
 end
@@ -708,7 +725,7 @@ AudioBackend.stop_all = function()
 
     clear_pending_queue()
 
-    if legacy_tracks and legacy_available and legacy_stop_file then
+    if legacy_tracks and is_legacy_available() and legacy_stop_file then
         for _, track_id in pairs(legacy_tracks) do
             pcall(legacy_stop_file, track_id)
         end
@@ -740,7 +757,8 @@ end
 
 HKS.HitKillSoundsLegacyPlayer = {
     TRACKS = legacy_tracks,
-    available = legacy_available,
+    available = is_legacy_available(),
+    is_available = is_legacy_available,
     play_file = legacy_play_file,
     stop_file = legacy_stop_file,
     start_player = player and player.start_player,

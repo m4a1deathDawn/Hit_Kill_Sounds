@@ -172,7 +172,8 @@ HudHitKillValorant.init = function(self, parent, draw_layer, start_scale)
     })
     self._was_active = false
     self._has_active_content = false
-    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents._preload_valorant_icons then
+    if not (HKS.is_enabled and not HKS:is_enabled()) and
+        HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents._preload_valorant_icons then
         HKS.HitKillSoundsEvents._preload_valorant_icons()
     end
 end
@@ -214,6 +215,9 @@ HudHitKillValorant.update = function(self, dt, t, ui_renderer, render_settings, 
     end
 
     local tex = HKS.HitKillSoundsValorantIconTex or {}
+    if not tex.base_frame and HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents._preload_valorant_icons then
+        HKS.HitKillSoundsEvents._preload_valorant_icons()
+    end
     local streak = math.max(1, math.min(VALORANT_DISPLAY_MAX, tonumber(state.streak_count) or 1))
     local event_time = tonumber(state.last_event_time) or now
     local elapsed = math.max(0, now - event_time)

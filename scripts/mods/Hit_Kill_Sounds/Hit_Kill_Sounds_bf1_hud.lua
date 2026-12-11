@@ -78,6 +78,13 @@ local _textures = {
     card_sheen = nil,
 }
 local textures_load_started = false
+local textures_next_retry_at = 0
+
+local function safe_unload_legacy_texture(url)
+    if Managers and Managers.url_loader and Managers.url_loader.unload_texture then
+        pcall(Managers.url_loader.unload_texture, Managers.url_loader, url)
+    end
+end
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
@@ -271,10 +278,12 @@ local function preload_textures_legacy()
         HKS.HitKillSoundsPlayer.start_player()
     end
     local host = HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host
-    if not host then
+    if not host or not (Managers and Managers.url_loader and Managers.url_loader.load_texture) then
         textures_load_started = false
+        textures_next_retry_at = now_time() + 5.0
         return
     end
+    textures_load_started = true
     local urls = {
         default = host .. "image?path=cartoon_preview/kill_icon/BF1/kill_default.png",
         headshot = host .. "image?path=cartoon_preview/kill_icon/BF1/kill_headshot.png",
@@ -288,38 +297,48 @@ local function preload_textures_legacy()
     for _ in pairs(urls) do
         pending = pending + 1
     end
+    local function on_item_done()
+        pending = pending - 1
+        if pending <= 0 and not textures_ready() then
+            textures_load_started = false
+            textures_next_retry_at = now_time() + 5.0
+        end
+    end
     for key, url in pairs(urls) do
         local texture_key = key
-        local promise = Managers.url_loader:load_texture(url)
+        local target_url = url
+        local promise = Managers.url_loader:load_texture(target_url, false)
         if promise and promise.next then
             promise:next(function(data)
-                if data and data.texture then
+                if data and data.is_ok ~= false and data.texture then
                     _textures[texture_key] = data.texture
+                else
+                    safe_unload_legacy_texture(target_url)
                 end
-                pending = pending - 1
-                if pending <= 0 and not textures_ready() then
-                    textures_load_started = false
-                end
+                on_item_done()
             end)
             if promise.catch then
                 promise:catch(function()
-                    pending = pending - 1
-                    if pending <= 0 and not textures_ready() then
-                        textures_load_started = false
-                    end
+                    safe_unload_legacy_texture(target_url)
+                    on_item_done()
                 end)
             end
         else
-            pending = pending - 1
+            on_item_done()
         end
     end
     if pending <= 0 and not textures_ready() then
         textures_load_started = false
+        textures_next_retry_at = now_time() + 5.0
     end
 end
 
 local function preload_textures()
     if textures_ready() or textures_load_started then
+        return
+    end
+    local now = now_time()
+    if now > 0 and now < textures_next_retry_at then
         return
     end
     textures_load_started = true
@@ -329,6 +348,7 @@ local function preload_textures()
         end, function(is_ok)
             if not is_ok and not textures_ready() then
                 textures_load_started = false
+                textures_next_retry_at = now_time() + 5.0
             end
         end)
     else
@@ -517,12 +537,20 @@ local function is_in_hub()
     return game_mode_name == "hub"
 end
 
-local function get_rgb(prefix, def_r, def_g, def_b)
-    return {
-        clamp(tonumber(HKS:get(prefix .. "_r")) or def_r, 0, 255),
-        clamp(tonumber(HKS:get(prefix .. "_g")) or def_g, 0, 255),
-        clamp(tonumber(HKS:get(prefix .. "_b")) or def_b, 0, 255),
-    }
+local _color_cache = {
+    mode = "classic",
+    default = {255, 255, 255},
+    headshot = {232, 185, 7},
+    elite = {255, 210, 55},
+    special = {220, 70, 255},
+    boss = {255, 255, 255},
+}
+
+local function fill_rgb(out, prefix, def_r, def_g, def_b)
+    out[1] = clamp(tonumber(HKS:get(prefix .. "_r")) or def_r, 0, 255)
+    out[2] = clamp(tonumber(HKS:get(prefix .. "_g")) or def_g, 0, 255)
+    out[3] = clamp(tonumber(HKS:get(prefix .. "_b")) or def_b, 0, 255)
+    return out
 end
 
 local function mix_rgb(base, target, ratio)
@@ -535,14 +563,37 @@ local function mix_rgb(base, target, ratio)
 end
 
 local function resolve_colors()
-    return {
-        default = get_rgb("bf1_normal_color", 255, 255, 255),
-        headshot = get_rgb("bf1_headshot_color", 232, 185, 7),
-        boss = get_rgb("bf1_boss_color", 255, 255, 255),
-    }
+    local c = _color_cache
+    c.mode = HKS:get("bf1_icon_color_mode") == "enemy_tier" and "enemy_tier" or "classic"
+    fill_rgb(c.default, "bf1_normal_color", 255, 255, 255)
+    fill_rgb(c.headshot, "bf1_headshot_color", 232, 185, 7)
+    fill_rgb(c.elite, "bf1_elite_color", 255, 210, 55)
+    fill_rgb(c.special, "bf1_special_color", 220, 70, 255)
+    fill_rgb(c.boss, "bf1_boss_color", 255, 255, 255)
+    return c
 end
 
-local function resolve_accent_color(kill_type, colors)
+local function resolve_tier_base_color(enemy_tier, colors)
+    if enemy_tier == "boss" then
+        local c = colors.boss
+        if c[1] == 255 and c[2] == 255 and c[3] == 255 then
+            return BOSS_DEFAULT_ACCENT_COLOR
+        end
+        return c
+    elseif enemy_tier == "special" then
+        return colors.special
+    elseif enemy_tier == "elite" then
+        return colors.elite
+    end
+    return colors.default
+end
+
+local function resolve_accent_color(entry, colors)
+    if colors.mode == "enemy_tier" then
+        local tier = entry.is_boss and "boss" or (entry.enemy_tier or "normal")
+        return resolve_tier_base_color(tier, colors)
+    end
+    local kill_type = entry.kill_type
     if kill_type == "headshot" then
         return colors.headshot
     elseif kill_type == "boss" then
@@ -555,16 +606,24 @@ local function resolve_accent_color(kill_type, colors)
     return colors.default
 end
 
-local function resolve_icon_color(kill_type, elapsed, colors)
-    local base = colors[kill_type] or colors.default
-    if elapsed >= CFG.FLASH_DURATION or kill_type == "default" then
+local function resolve_icon_color(entry, elapsed, colors)
+    local kill_type = entry.kill_type
+    local tier = entry.is_boss and "boss" or (entry.enemy_tier or "normal")
+    local base = colors.mode == "enemy_tier"
+        and resolve_tier_base_color(tier, colors)
+        or (colors[kill_type] or colors.default)
+
+    if elapsed >= CFG.FLASH_DURATION then
         return base
     end
+
     local flash_t = (1 - clamp01(elapsed / CFG.FLASH_DURATION)) ^ 2
-    if kill_type == "headshot" then
-        return mix_rgb(base, {255, 255, 255}, 0.70 * flash_t)
-    elseif kill_type == "boss" then
+    if kill_type == "boss" or (colors.mode == "enemy_tier" and tier == "boss") then
         return mix_rgb(base, {255, 225, 220}, 0.65 * flash_t)
+    elseif kill_type == "headshot" then
+        return mix_rgb(base, {255, 255, 255}, 0.70 * flash_t)
+    elseif colors.mode == "enemy_tier" and (tier == "special" or tier == "elite") then
+        return mix_rgb(base, {255, 255, 255}, 0.55 * flash_t)
     end
     return base
 end
@@ -872,7 +931,9 @@ HudHitKillBF1.init = function(self, parent, draw_layer, start_scale)
     })
     self._was_active = false
     self._has_active_content = false
-    preload_textures()
+    if not (HKS.is_enabled and not HKS:is_enabled()) then
+        preload_textures()
+    end
 end
 
 HudHitKillBF1._measure_text = function(self, ui_renderer, text, style, font_size, max_w, max_h)
@@ -973,6 +1034,16 @@ HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input
     end
 
     if manager._state ~= "exiting" and #manager._queue == 0 and elapsed >= hold_duration then
+        -- 若因隐藏导致横幅已严重过期，直接清理避免切回画面后重播收起动画。
+        if elapsed >= hold_duration + CFG.EXIT_DURATION + 0.5 then
+            manager.clear()
+            clear_banner_widget(widget)
+            self._update_scenegraph = true
+            self._was_active = false
+            self._has_active_content = false
+            HudHitKillBF1.super.update(self, dt, t, ui_renderer, render_settings, input_service)
+            return
+        end
         manager._state = "exiting"
         manager._exit_start_time = now
     end
@@ -1132,8 +1203,8 @@ HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input
 
     local eff_alpha = global_alpha * transparency
     local colors = resolve_colors()
-    local accent_rgb = resolve_accent_color(entry.kill_type, colors)
-    local icon_rgb = resolve_icon_color(entry.kill_type, elapsed, colors)
+    local accent_rgb = resolve_accent_color(entry, colors)
+    local icon_rgb = resolve_icon_color(entry, elapsed, colors)
     local icon_tex = resolve_texture(entry.kill_type)
     local sheen_tex = resolve_sheen_texture(entry.kill_type)
     local is_exiting = manager._state == "exiting"
@@ -1179,7 +1250,7 @@ HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input
     end
 
     -- Emblem glow, main vertically-scaled emblem & collinear 45-degree silhouette sheen
-    if (entry.kill_type == "headshot" or entry.kill_type == "boss") and
+    if (entry.kill_type == "headshot" or entry.kill_type == "boss" or entry.is_boss) and
         elapsed < CFG.GLOW_DURATION and not is_exiting then
         local g_t = clamp01(elapsed / CFG.GLOW_DURATION)
         local glow_eased = 1 - (1 - g_t) ^ 3
@@ -1277,7 +1348,8 @@ HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input
             local val_rgb = {255, 255, 255}
             if entry.kill_type == "headshot" and elapsed < CFG.VALUE_FLASH_DURATION then
                 local vt = 1 - clamp01(elapsed / CFG.VALUE_FLASH_DURATION)
-                val_rgb = mix_rgb({255, 255, 255}, colors.headshot, 0.45 * vt)
+                local flash_rgb = colors.mode == "enemy_tier" and accent_rgb or colors.headshot
+                val_rgb = mix_rgb({255, 255, 255}, flash_rgb, 0.45 * vt)
             end
             local val_h = math.max(value_h * open_y, value_draw_font)
             local val_x = text_col_right + col_gap - 12
@@ -1358,6 +1430,17 @@ HudHitKillBF1.draw = function(self, dt, t, ui_renderer, render_settings, input_s
         return
     end
     HudHitKillBF1.super.draw(self, dt, t, ui_renderer, render_settings, input_service)
+end
+
+HudHitKillBF1.set_visible = function(self, visible, ui_renderer, use_retained_mode)
+    HudHitKillBF1.super.set_visible(self, visible, ui_renderer, use_retained_mode)
+    if not visible then
+        local widget = self._widgets_by_name and self._widgets_by_name.bf1_banner
+        manager.clear()
+        clear_banner_widget(widget)
+        self._was_active = false
+        self._has_active_content = false
+    end
 end
 
 HudHitKillBF1.destroy = function(self, ui_renderer)

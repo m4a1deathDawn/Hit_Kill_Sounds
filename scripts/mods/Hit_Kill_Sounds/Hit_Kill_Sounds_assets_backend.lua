@@ -164,9 +164,18 @@ end
 local function log_valorant_legacy()
     if logged_legacy_valorant then return end
     logged_legacy_valorant = true
-    show_backend_message(localize_icon_backend_message(
-        "backend_icon_legacy_http", "Valorant", "[Hit_Kill_Sounds] Valorant icon backend: legacy HTTP image loader"
-    ))
+
+    if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host then
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_http", "Valorant", "[Hit_Kill_Sounds] Valorant icon backend: legacy HTTP image loader"
+        ))
+    else
+        show_backend_message(localize_icon_backend_message(
+            "backend_icon_legacy_unavailable",
+            "Valorant",
+            "[Hit_Kill_Sounds] Valorant icon backend: legacy HTTP unavailable"
+        ))
+    end
 end
 
 local function promise_catch(promise, callback)
@@ -246,7 +255,7 @@ local function apply_bf5_results(path_map, results, textures)
     return textures.normal ~= nil and textures.headshot ~= nil and textures.circle ~= nil
 end
 
-local function load_bf5_with_paths(path_map, textures, fallback, try_existing_paths, on_settled)
+local function load_bf5_with_paths(path_map, textures, try_existing_paths, on_settled)
     load_textures(bf5_path_list(path_map), function(results)
         if apply_bf5_results(path_map, results, textures) then
             log_bf5_simple()
@@ -255,17 +264,15 @@ local function load_bf5_with_paths(path_map, textures, fallback, try_existing_pa
         end
 
         if try_existing_paths then
-            load_bf5_with_paths(BF5_EXISTING_PATHS, textures, fallback, false, on_settled)
+            load_bf5_with_paths(BF5_EXISTING_PATHS, textures, false, on_settled)
         else
             if on_settled then on_settled(false) end
-            if fallback then fallback() end
         end
     end, function()
         if try_existing_paths then
-            load_bf5_with_paths(BF5_EXISTING_PATHS, textures, fallback, false, on_settled)
+            load_bf5_with_paths(BF5_EXISTING_PATHS, textures, false, on_settled)
         else
             if on_settled then on_settled(false) end
-            if fallback then fallback() end
         end
     end)
 end
@@ -282,52 +289,53 @@ AssetsBackend.load_bf1_icons = function(textures, fallback, on_settled)
         paths[#paths + 1] = path
     end
 
-    local function fallback_with_log()
-        log_bf1_legacy()
-        if on_settled then on_settled(false) end
-        if fallback then fallback() end
-    end
-
     local function apply(results)
         local loaded = 0
         for key, path in pairs(path_by_key) do
             local data = results and (results[path] or results[BF1_TEXTURE_KEYS[key]])
-            if data and data.is_ok ~= false and data.texture then
+            if data and data.is_ok == true and data.texture then
                 textures[key] = data.texture
                 loaded = loaded + 1
             end
         end
-        return textures.default ~= nil and textures.headshot ~= nil and loaded > 0
+        return textures.default ~= nil and textures.headshot ~= nil and textures.boss ~= nil and loaded > 0
     end
 
     if not get_simple_assets() then
-        fallback_with_log()
+        log_bf1_legacy()
+        if fallback then
+            fallback()
+        elseif on_settled then
+            on_settled(false)
+        end
         return
     end
 
+    -- SimpleAssets 已安装时，瞬时失败仅通过 on_settled(false) 通知调用方冷却重试，不再拉起外部 .bat。
     load_textures(paths, function(results)
         if apply(results) then
             log_bf1_simple()
             if on_settled then on_settled(true) end
         else
-            fallback_with_log()
+            if on_settled then on_settled(false) end
         end
-    end, fallback_with_log)
+    end, function()
+        if on_settled then on_settled(false) end
+    end)
 end
 
 AssetsBackend.load_bf5_icons = function(textures, fallback, on_settled)
-    local function fallback_with_log()
-        log_bf5_legacy()
-        if fallback then fallback() end
-    end
-
     if not get_simple_assets() then
-        if on_settled then on_settled(false) end
-        fallback_with_log()
+        log_bf5_legacy()
+        if fallback then
+            fallback()
+        elseif on_settled then
+            on_settled(false)
+        end
         return
     end
 
-    load_bf5_with_paths(BF5_PRIMARY_PATHS, textures, fallback_with_log, true, on_settled)
+    load_bf5_with_paths(BF5_PRIMARY_PATHS, textures, true, on_settled)
 end
 
 local CF_ICON_SCAN_MAX = 30
@@ -384,7 +392,7 @@ local function apply_cf_results(base_path, results, textures, on_loaded)
         local path = base_path .. filename
         local data = results[path] or results[filename]
 
-        if data and data.texture then
+        if data and data.is_ok == true and data.texture then
             textures[i] = data.texture
             max_loaded = i
         end
@@ -394,7 +402,7 @@ local function apply_cf_results(base_path, results, textures, on_loaded)
     local headshot_path = base_path .. headshot_filename
     local headshot = results[headshot_path] or results[headshot_filename]
 
-    if headshot and headshot.texture then
+    if headshot and headshot.is_ok == true and headshot.texture then
         textures["headshot_gold"] = headshot.texture
     end
 
@@ -452,10 +460,10 @@ AssetsBackend.load_cf_icons = function(textures, on_loaded, fallback)
                     log_cf_simple()
                     return
                 end
-                load_cf_with_base(base_path, textures, on_loaded, fallback_with_log, false)
+                load_cf_with_base(base_path, textures, on_loaded, nil, false)
             end)
             promise_catch(promise, function()
-                load_cf_with_base(base_path, textures, on_loaded, fallback_with_log, false)
+                load_cf_with_base(base_path, textures, on_loaded, nil, false)
             end)
             return
         end
@@ -465,13 +473,13 @@ AssetsBackend.load_cf_icons = function(textures, on_loaded, fallback)
         base_path,
         textures,
         on_loaded,
-        fallback_with_log,
+        nil,
         false
     )
 end
 
 AssetsBackend.VALORANT_TEXTURE_KEYS = VALORANT_TEXTURE_KEYS
-AssetsBackend.load_valorant_icons = function(textures, fallback)
+AssetsBackend.load_valorant_icons = function(textures, fallback, on_settled)
     local base_path = "mods/Hit_Kill_Sounds/cartoon_preview/kill_icon/valorant/"
     local paths = {}
     local path_by_key = {}
@@ -482,16 +490,11 @@ AssetsBackend.load_valorant_icons = function(textures, fallback)
         paths[#paths + 1] = path
     end
 
-    local function fallback_with_log()
-        log_valorant_legacy()
-        if fallback then fallback() end
-    end
-
     local function apply(results)
         local loaded = 0
         for key, path in pairs(path_by_key) do
             local data = results and (results[path] or results[VALORANT_TEXTURE_KEYS[key]])
-            if data and data.texture then
+            if data and data.is_ok == true and data.texture then
                 textures[key] = data.texture
                 loaded = loaded + 1
             end
@@ -500,17 +503,25 @@ AssetsBackend.load_valorant_icons = function(textures, fallback)
     end
 
     if not get_simple_assets() then
-        fallback_with_log()
+        log_valorant_legacy()
+        if fallback then
+            fallback()
+        elseif on_settled then
+            on_settled(false)
+        end
         return
     end
 
     load_textures(paths, function(results)
         if apply(results) then
             log_valorant_simple()
+            if on_settled then on_settled(true) end
         else
-            fallback_with_log()
+            if on_settled then on_settled(false) end
         end
-    end, fallback_with_log)
+    end, function()
+        if on_settled then on_settled(false) end
+    end)
 end
 
 local HITMARKER_STYLES = {

@@ -32,6 +32,7 @@ local BF4_SCORE_WHITE = {255, 244, 250, 255}
 local BF4_TALLY_COOL = {255, 232, 246, 255}
 local BF4_TALLY_WARM = {255, 255, 245, 210}
 local BF4_TALLY_GLOW = {255, 130, 210, 255}
+local BF4_TALLY_COLOR_SCRATCH = {255, 255, 255, 255}
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
@@ -533,12 +534,11 @@ function HudHitKillScoreFeed:_update_tally_widget(
 
     local tally_w = self:_measure_width(ui_renderer, tally_text, tally_style, tally_font_size, 320, line_height * 2)
     local flash_t = clamp01((tally.scale_multiplier - 1.0) / 0.24)
-    local color = {
-        255,
-        math.floor(BF4_TALLY_COOL[2] + (BF4_TALLY_WARM[2] - BF4_TALLY_COOL[2]) * flash_t + 0.5),
-        math.floor(BF4_TALLY_COOL[3] + (BF4_TALLY_WARM[3] - BF4_TALLY_COOL[3]) * flash_t + 0.5),
-        math.floor(BF4_TALLY_COOL[4] + (BF4_TALLY_WARM[4] - BF4_TALLY_COOL[4]) * flash_t + 0.5),
-    }
+    local color = BF4_TALLY_COLOR_SCRATCH
+    color[1] = 255
+    color[2] = math.floor(BF4_TALLY_COOL[2] + (BF4_TALLY_WARM[2] - BF4_TALLY_COOL[2]) * flash_t + 0.5)
+    color[3] = math.floor(BF4_TALLY_COOL[3] + (BF4_TALLY_WARM[3] - BF4_TALLY_COOL[3]) * flash_t + 0.5)
+    color[4] = math.floor(BF4_TALLY_COOL[4] + (BF4_TALLY_WARM[4] - BF4_TALLY_COOL[4]) * flash_t + 0.5)
 
     local tally_x = base_x + math.max(MIN_TALLY_OFFSET_X * s, (max_score_w or 0) + 32 * s)
     local tally_y = base_y - math.floor(line_height * 0.18) + (tally.y_offset or 0)

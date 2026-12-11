@@ -32,6 +32,20 @@ for _, opt in ipairs(HIT_GAME_OPTIONS) do
     end
 end
 
+-- 精英 / 专家敌人独立击杀音效选项（默认跟随常规击杀音效，仅关闭连杀音效时生效）。
+local TIER_KILL_GAME_OPTIONS = {
+    {text = "kill_sound_inherit", value = "INHERIT"},
+}
+for _, opt in ipairs(KILL_GAME_OPTIONS) do
+    TIER_KILL_GAME_OPTIONS[#TIER_KILL_GAME_OPTIONS + 1] = {text = opt.text, value = opt.value}
+end
+
+-- BF5 / BF1 击杀图标配色模式（classic = 普通/爆头/Boss；enemy_tier = 造型区分爆头，颜色区分普通/精英/专家/Boss）
+local ICON_COLOR_MODE_OPTIONS = {
+    {text = "icon_color_mode_classic", value = "classic"},
+    {text = "icon_color_mode_enemy_tier", value = "enemy_tier"},
+}
+
 -- 目标类型选项（text 传入本地化键名）
 local TARGET_OPTIONS = {
     {text = "all", value = "all"},
@@ -316,6 +330,20 @@ return {
                         options = copy_options(KILL_GAME_OPTIONS),
                     },
                     {
+                        setting_id = "kill_elite_game",
+                        type = "dropdown",
+                        tooltip = "kill_tier_sound_tooltip",
+                        default_value = "INHERIT",
+                        options = copy_options(TIER_KILL_GAME_OPTIONS),
+                    },
+                    {
+                        setting_id = "kill_special_game",
+                        type = "dropdown",
+                        tooltip = "kill_tier_sound_tooltip",
+                        default_value = "INHERIT",
+                        options = copy_options(TIER_KILL_GAME_OPTIONS),
+                    },
+                    {
                         setting_id = "kill_headshot_use_normal",
                         type = "checkbox",
                         default_value = false,
@@ -419,6 +447,13 @@ return {
                         type = "group",
                         sub_widgets = {
                             {
+                                setting_id = "bf5_icon_color_mode",
+                                type = "dropdown",
+                                tooltip = "icon_color_mode_tooltip",
+                                default_value = "classic",
+                                options = copy_options(ICON_COLOR_MODE_OPTIONS),
+                            },
+                            {
                                 setting_id = "kill_icon_transparency",
                                 type = "numeric",
                                 default_value = 100,
@@ -459,6 +494,42 @@ return {
                                 setting_id = "kill_icon_headshot_color_b",
                                 type = "numeric",
                                 default_value = 20,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "kill_icon_elite_color_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "kill_icon_elite_color_g",
+                                type = "numeric",
+                                default_value = 210,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "kill_icon_elite_color_b",
+                                type = "numeric",
+                                default_value = 55,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "kill_icon_special_color_r",
+                                type = "numeric",
+                                default_value = 220,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "kill_icon_special_color_g",
+                                type = "numeric",
+                                default_value = 70,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "kill_icon_special_color_b",
+                                type = "numeric",
+                                default_value = 255,
                                 range = {0, 255},
                             },
                             {
@@ -571,6 +642,13 @@ return {
                                 },
                             },
                             {
+                                setting_id = "bf1_icon_color_mode",
+                                type = "dropdown",
+                                tooltip = "icon_color_mode_tooltip",
+                                default_value = "classic",
+                                options = copy_options(ICON_COLOR_MODE_OPTIONS),
+                            },
+                            {
                                 setting_id = "bf1_boss_icon_enabled",
                                 type = "checkbox",
                                 default_value = true,
@@ -623,6 +701,42 @@ return {
                                 setting_id = "bf1_headshot_color_b",
                                 type = "numeric",
                                 default_value = 7,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "bf1_elite_color_r",
+                                type = "numeric",
+                                default_value = 255,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "bf1_elite_color_g",
+                                type = "numeric",
+                                default_value = 210,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "bf1_elite_color_b",
+                                type = "numeric",
+                                default_value = 55,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "bf1_special_color_r",
+                                type = "numeric",
+                                default_value = 220,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "bf1_special_color_g",
+                                type = "numeric",
+                                default_value = 70,
+                                range = {0, 255},
+                            },
+                            {
+                                setting_id = "bf1_special_color_b",
+                                type = "numeric",
+                                default_value = 255,
                                 range = {0, 255},
                             },
                             {

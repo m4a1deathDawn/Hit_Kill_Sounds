@@ -114,7 +114,9 @@ HudHitKillCF.init = function(self, parent, draw_layer, start_scale)
         self._widgets_by_name.kill_icon = self._widgets_by_name.cf_kill_icon or self._widgets_by_name.kill_icon
     end
 
-    if (not cf_icons_load_started or not cf_icons_ready()) and HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents._preload_cf_icons then
+    if not (HKS.is_enabled and not HKS:is_enabled()) and
+        (not cf_icons_load_started or not cf_icons_ready()) and
+        HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents._preload_cf_icons then
         cf_icons_load_started = true
         HKS.HitKillSoundsEvents._preload_cf_icons()
     end
@@ -212,13 +214,17 @@ HudHitKillCF.update = function(self, dt, t, ui_renderer, render_settings, input_
     end
 
     local current_size = math.floor(display_size * scale_multiplier)
-    widget.style.profile.color = {final_alpha, red, green, blue}
-    widget.style.profile.size = {current_size, current_size}
-    widget.style.profile.offset = {
-        math.floor((ICON_BASE_SIZE - current_size) * 0.5),
-        math.floor((ICON_BASE_SIZE - current_size) * 0.5),
-        1,
-    }
+    local profile_style = widget.style.profile
+    local profile_color = profile_style.color
+    profile_color[1] = final_alpha
+    profile_color[2] = red
+    profile_color[3] = green
+    profile_color[4] = blue
+    profile_style.size[1] = current_size
+    profile_style.size[2] = current_size
+    profile_style.offset[1] = math.floor((ICON_BASE_SIZE - current_size) * 0.5)
+    profile_style.offset[2] = math.floor((ICON_BASE_SIZE - current_size) * 0.5)
+    profile_style.offset[3] = 1
 
     -- 底层扩散残影 afterimage pass：在入场/升级前 0.22s 内从 1.0x 扩散至 1.65x 并从 0.55 Alpha 衰减至 0
     local after_style = widget.style.afterimage
@@ -230,15 +236,23 @@ HudHitKillCF.update = function(self, dt, t, ui_renderer, render_settings, input_
             local after_size = math.floor(display_size * after_scale)
             local after_alpha = math.floor(255 * 0.55 * (1 - after_t) * transparency)
             after_style.material_values.texture_map = cf_state.current_icon
-            after_style.color = (cf_state.is_headshot or streak_count >= 6)
-                and {after_alpha, 255, 215, 80}
-                or {after_alpha, 255, 255, 255}
-            after_style.size = {after_size, after_size}
-            after_style.offset = {
-                math.floor((ICON_BASE_SIZE - after_size) * 0.5),
-                math.floor((ICON_BASE_SIZE - after_size) * 0.5),
-                0,
-            }
+            local after_color = after_style.color
+            if cf_state.is_headshot or streak_count >= 6 then
+                after_color[1] = after_alpha
+                after_color[2] = 255
+                after_color[3] = 215
+                after_color[4] = 80
+            else
+                after_color[1] = after_alpha
+                after_color[2] = 255
+                after_color[3] = 255
+                after_color[4] = 255
+            end
+            after_style.size[1] = after_size
+            after_style.size[2] = after_size
+            after_style.offset[1] = math.floor((ICON_BASE_SIZE - after_size) * 0.5)
+            after_style.offset[2] = math.floor((ICON_BASE_SIZE - after_size) * 0.5)
+            after_style.offset[3] = 0
         else
             after_style.material_values.texture_map = nil
         end
@@ -248,7 +262,8 @@ HudHitKillCF.update = function(self, dt, t, ui_renderer, render_settings, input_
     local screen_width = UIWorkspaceSettings.screen.size[1]
     local v_pos = tonumber(HKS:get("kill_icon_vertical_position_CF")) or 0
     local h_pos = tonumber(HKS:get("kill_icon_horizontal_position_CF")) or 50
-    local half_extent = display_size * scale_multiplier * 0.5
+    -- 使用静止终态尺寸做边界钳制，避免首杀弹入缩放期间中心点上下跳动。
+    local half_extent = display_size * 0.5
     local desired_center_x = screen_width * h_pos / 100
     local clamped_center_x = math.max(half_extent, math.min(screen_width - half_extent, desired_center_x))
     local desired_center_y = screen_height - 80 - (v_pos / 100) * math.max(screen_height - ICON_BASE_SIZE, 1)

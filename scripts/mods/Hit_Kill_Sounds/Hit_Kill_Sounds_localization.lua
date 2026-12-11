@@ -4,8 +4,8 @@ return {
         ["zh-cn"] = "命中/击杀音效",
     },
     mod_description = {
-        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.0{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
-        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.0{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
+        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.1{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
+        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.1{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
     },
     -- 主开关
     enabled = {
@@ -1012,5 +1012,181 @@ return {
     hitmarker_color_kill_boss_b = {
         en = "Boss Enemy Kill - Blue",
         ["zh-cn"] = "Boss 敌人击杀颜色 - 蓝 (B)",
+    },
+    bgm_warn_missing_file = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because the file is missing: %s",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 已停用，缺少音频文件：%s",
+    },
+    bgm_warn_restore_failed = {
+        en = "[Hit_Kill_Sounds] Could not restore the official music_zone state; restoration will be retried.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 无法立即恢复官方音乐状态（music_zone），将自动重试恢复。",
+    },
+    bgm_warn_simple_audio_missing = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because SimpleAudio.play_file is unavailable; official music was left unchanged.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 已停用（SimpleAudio.play_file 不可用），已保持官方音乐。",
+    },
+    bgm_warn_no_playable_files = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM has no playable files; official music was restored.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 没有可播放的曲目，已恢复官方音乐。",
+    },
+    bgm_warn_custom_track_failed = {
+        en = "[Hit_Kill_Sounds] UserAudio BGM failed: %s",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 自定义大厅 BGM 播放失败：%s",
+    },
+    bgm_warn_custom_all_failed = {
+        en = "[Hit_Kill_Sounds] All UserAudio BGM tracks failed; official music was left/restored.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 全部自定义大厅 BGM 曲目播放失败，已保持/恢复官方音乐。",
+    },
+    bgm_warn_play_failed = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM playback failed for %s; official music was left/restored.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 播放失败（%s），已保持/恢复官方音乐。",
+    },
+    bgm_warn_live_volume_unavailable = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM was not started because its live volume could not be applied safely.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 未启动：无法安全应用实时音量。",
+    },
+    bgm_warn_native_mute_failed = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM was not started because the official hub music could not be safely muted.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 未启动：无法安全静音官方大厅音乐。",
+    },
+    bgm_warn_wwise_manager_missing = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because WwiseGameSyncManager could not be loaded.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 已停用：无法加载 WwiseGameSyncManager。",
+    },
+    bgm_warn_wwise_hook_failed = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because the Wwise music_zone hook could not be installed.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 已停用：无法安装 Wwise music_zone Hook。",
+    },
+    bgm_warn_live_volume_update_failed = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM volume could not be updated live; the current track was kept without restarting.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 实时音量更新失败，已保留当前曲目继续播放。",
+    },
+    bgm_warn_native_control_unavailable = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because safe native hub music control is unavailable; official music was left unchanged.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 已停用：无法安全控制官方大厅音乐，已保持原样。",
+    },
+    bgm_warn_no_bgm_files = {
+        en = "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because no BGM files are configured; official music was left unchanged.",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 哀星号自定义 BGM 已停用：未配置任何 BGM 文件，已保持官方音乐。",
+    },
+    user_audio_warn_size = {
+        en = "manifest exceeds 64 KiB; ignored",
+        ["zh-cn"] = "清单文件超过 64 KiB，已忽略",
+    },
+    user_audio_warn_category = {
+        en = "line %s: expected normal|path or headshot|path",
+        ["zh-cn"] = "第 %s 行：格式应为 normal|路径 或 headshot|路径",
+    },
+    user_audio_warn_invalid_path = {
+        en = "line %s: invalid relative path or unsupported extension",
+        ["zh-cn"] = "第 %s 行：非法相对路径或不支持的文件扩展名",
+    },
+    user_audio_warn_limit = {
+        en = "line %s: %s limit is 20; later entries ignored",
+        ["zh-cn"] = "第 %s 行：%s 分类最多 20 条，后续条目已忽略",
+    },
+    user_audio_warn_bad_file = {
+        en = "line %s: missing, unreadable or invalid audio header: %s",
+        ["zh-cn"] = "第 %s 行：文件缺失、不可读或音频头无效：%s",
+    },
+    user_audio_warn_manifest_missing = {
+        en = "[Hit_Kill_Sounds] UserAudio: %s missing/unreadable; using built-in fallback",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 自定义音频（UserAudio）：%s 缺失或不可读，已回退内置音效",
+    },
+    user_audio_warn_manifest_detail = {
+        en = "[Hit_Kill_Sounds] UserAudio: %s %s",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 自定义音频（UserAudio）：%s %s",
+    },
+    user_audio_warn_headshot_empty = {
+        en = "[Hit_Kill_Sounds] UserAudio: %s headshot pool empty; trying Custom normal",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 自定义音频（UserAudio）：%s 爆头池为空，尝试使用自定义普通池",
+    },
+    user_audio_warn_normal_empty = {
+        en = "[Hit_Kill_Sounds] UserAudio: %s normal pool empty; using built-in BFV (without extra tail)",
+        ["zh-cn"] = "[Hit_Kill_Sounds] 自定义音频（UserAudio）：%s 普通池为空，已回退内置 BFV 音效",
+    },
+    kill_sound_inherit = {
+        en = "Follow Default Kill Sound",
+        ["zh-cn"] = "跟随常规击杀音效",
+    },
+    kill_elite_game = {
+        en = "Elite Kill Sound Source",
+        ["zh-cn"] = "精英敌人击杀音效来源",
+    },
+    kill_special_game = {
+        en = "Special Kill Sound Source",
+        ["zh-cn"] = "专家敌人击杀音效来源",
+    },
+    kill_tier_sound_tooltip = {
+        en = "Only takes effect when killstreak sounds are inactive (Killstreak Sound Style is Off or Enable Killstreak Announcement is Off). Uses the selected game's headshot/normal kill sound for this enemy tier; Boss Kill Sound still takes highest priority.",
+        ["zh-cn"] = "仅在未启用连杀音效时生效（「连杀音效风格」为关闭，或关闭连杀播报总开关）。为该阶层敌人单独指定击杀音源（自动区分普通/爆头变体）；Boss 专属击杀音效仍具有最高优先级。",
+    },
+    bf5_icon_color_mode = {
+        en = "Icon Color Mode",
+        ["zh-cn"] = "击杀图标配色模式",
+    },
+    bf1_icon_color_mode = {
+        en = "Icon Color Mode",
+        ["zh-cn"] = "击杀图标配色模式",
+    },
+    icon_color_mode_classic = {
+        en = "Classic (Normal / Headshot / Boss)",
+        ["zh-cn"] = "经典模式（普通 / 爆头 / Boss）",
+    },
+    icon_color_mode_enemy_tier = {
+        en = "Enemy Tier (Shape = Headshot, Color = Tier)",
+        ["zh-cn"] = "敌人阶层模式（造型区分爆头，颜色区分阶层）",
+    },
+    icon_color_mode_tooltip = {
+        en = "Classic colors icons by Normal/Headshot/Boss. Enemy Tier colors icons by Normal/Elite/Special/Boss while keeping the headshot skull shape.",
+        ["zh-cn"] = "经典模式按普通/爆头/Boss 上色；敌人阶层模式按普通/精英/专家/Boss 自定义 RGB 上色，同时保留爆头造型区分。",
+    },
+    kill_icon_elite_color_r = {
+        en = "Elite Kill Color - Red",
+        ["zh-cn"] = "精英击杀图标颜色 - 红 (R)",
+    },
+    kill_icon_elite_color_g = {
+        en = "Elite Kill Color - Green",
+        ["zh-cn"] = "精英击杀图标颜色 - 绿 (G)",
+    },
+    kill_icon_elite_color_b = {
+        en = "Elite Kill Color - Blue",
+        ["zh-cn"] = "精英击杀图标颜色 - 蓝 (B)",
+    },
+    kill_icon_special_color_r = {
+        en = "Special Kill Color - Red",
+        ["zh-cn"] = "专家击杀图标颜色 - 红 (R)",
+    },
+    kill_icon_special_color_g = {
+        en = "Special Kill Color - Green",
+        ["zh-cn"] = "专家击杀图标颜色 - 绿 (G)",
+    },
+    kill_icon_special_color_b = {
+        en = "Special Kill Color - Blue",
+        ["zh-cn"] = "专家击杀图标颜色 - 蓝 (B)",
+    },
+    bf1_elite_color_r = {
+        en = "Elite Kill Color - Red",
+        ["zh-cn"] = "精英击杀图标颜色 - 红 (R)",
+    },
+    bf1_elite_color_g = {
+        en = "Elite Kill Color - Green",
+        ["zh-cn"] = "精英击杀图标颜色 - 绿 (G)",
+    },
+    bf1_elite_color_b = {
+        en = "Elite Kill Color - Blue",
+        ["zh-cn"] = "精英击杀图标颜色 - 蓝 (B)",
+    },
+    bf1_special_color_r = {
+        en = "Special Kill Color - Red",
+        ["zh-cn"] = "专家击杀图标颜色 - 红 (R)",
+    },
+    bf1_special_color_g = {
+        en = "Special Kill Color - Green",
+        ["zh-cn"] = "专家击杀图标颜色 - 绿 (G)",
+    },
+    bf1_special_color_b = {
+        en = "Special Kill Color - Blue",
+        ["zh-cn"] = "专家击杀图标颜色 - 蓝 (B)",
     },
 }

@@ -68,6 +68,10 @@ local function clear_kill_state()
         HKS.HitKillSoundsEvents.clear_valorant_icon_state()
     end
 
+    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_attribution_state then
+        HKS.HitKillSoundsEvents.clear_attribution_state()
+    end
+
     clear_score_feed()
 end
 
@@ -182,12 +186,23 @@ local function filter_supported_visibility_groups(target_groups, available_group
     return filtered
 end
 
--- Hook UIHud来添加HUD元素
+-- Hook UIHud来添加HUD元素（浅拷贝 elements，不原地污染引擎缓存，且跳过观战 HUD）
 HKS:hook("UIHud", "init", function(func, self, elements, visibility_groups, params)
+    if (HKS.is_enabled and not HKS:is_enabled()) or
+        (params and params.renderer_name == "spectator_hud_ui_renderer") or
+        type(elements) ~= "table" then
+        return func(self, elements, visibility_groups, params)
+    end
+
+    local merged_elements = {}
+    for i = 1, #elements do
+        merged_elements[i] = elements[i]
+    end
+
     for _, hud_element in ipairs(hud_elements) do
-        if not table.find_by_key(elements, "class_name", hud_element.class_name) then
+        if not table.find_by_key(merged_elements, "class_name", hud_element.class_name) then
             local target_groups = hud_element.visibility_groups or HUD_VISIBILITY_GROUPS
-            table.insert(elements, {
+            table.insert(merged_elements, {
                 class_name = hud_element.class_name,
                 filename = hud_element.filename,
                 use_hud_scale = hud_element.use_hud_scale ~= false,
@@ -196,7 +211,7 @@ HKS:hook("UIHud", "init", function(func, self, elements, visibility_groups, para
         end
     end
 
-    return func(self, elements, visibility_groups, params)
+    return func(self, merged_elements, visibility_groups, params)
 end)
 
 local GAMEPLAY_STATES = {
@@ -232,6 +247,14 @@ HKS.on_game_state_changed = function(status, state)
 end
 
 HKS.update = function(dt)
+    if HKS.is_enabled and not HKS:is_enabled() then
+        -- 禁用态仍允许 BGM 模块完成挂起的官方音乐恢复，跳过音频队列与文字馈送更新。
+        if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.update then
+            HKS.HitKillSoundsBGM.update(dt)
+        end
+        return
+    end
+
     if HKS.HitKillSoundsAudioBackend and HKS.HitKillSoundsAudioBackend.update then
         HKS.HitKillSoundsAudioBackend.update(dt)
     end
@@ -254,7 +277,7 @@ HKS.stop_player = function()
     stop_hit_kill_audio()
 end
 
-HKS.on_all_mods_loaded = function()
+local function initialize_mod_runtime()
     if HKS.HitKillSoundsInitialized then
         return
     end
@@ -288,6 +311,14 @@ HKS.on_all_mods_loaded = function()
     -- 不在这里检查播放器，因为此时播放器可能还没完全启动
 end
 
+HKS.on_all_mods_loaded = function()
+    if HKS.is_enabled and not HKS:is_enabled() then
+        return
+    end
+
+    initialize_mod_runtime()
+end
+
 local master_reset_settings = {
     enabled = true,
 }
@@ -314,6 +345,13 @@ local icon_counter_reset_settings = {
     kill_icon_style = true,
     kill_dot_icon = true,
     companion_kill_icon_enabled = true,
+    bf5_icon_color_mode = true,
+    kill_icon_elite_color_r = true,
+    kill_icon_elite_color_g = true,
+    kill_icon_elite_color_b = true,
+    kill_icon_special_color_r = true,
+    kill_icon_special_color_g = true,
+    kill_icon_special_color_b = true,
     bf5_boss_icon_enabled = true,
     kill_icon_boss_color_r = true,
     kill_icon_boss_color_g = true,
@@ -321,6 +359,7 @@ local icon_counter_reset_settings = {
     bf1_display_mode = true,
     bf1_value_mode = true,
     bf1_victim_color_mode = true,
+    bf1_icon_color_mode = true,
     bf1_boss_icon_enabled = true,
     kill_icon_transparency_bf1 = true,
     bf1_bg_opacity = true,
@@ -330,6 +369,12 @@ local icon_counter_reset_settings = {
     bf1_headshot_color_r = true,
     bf1_headshot_color_g = true,
     bf1_headshot_color_b = true,
+    bf1_elite_color_r = true,
+    bf1_elite_color_g = true,
+    bf1_elite_color_b = true,
+    bf1_special_color_r = true,
+    bf1_special_color_g = true,
+    bf1_special_color_b = true,
     bf1_boss_color_r = true,
     bf1_boss_color_g = true,
     bf1_boss_color_b = true,
@@ -348,6 +393,8 @@ local icon_counter_reset_settings = {
 local bf4_counter_reset_settings = {
     bf4_feed_enabled = true,
     bf4_feed_target = true,
+    kill_dot_icon = true,
+    companion_kill_icon_enabled = true,
 }
 
 local score_feed_reset_settings = {
@@ -469,14 +516,18 @@ HKS.on_setting_changed = function(setting_id)
         if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_valorant_icon_state then
             HKS.HitKillSoundsEvents.clear_valorant_icon_state()
         end
-    elseif bf4_counter_reset_settings[setting_id] then
+    end
+
+    if bf4_counter_reset_settings[setting_id] then
         reset_killstreak_counter("bf4_feed_counter", setting_id)
         clear_score_feed()
     elseif score_feed_reset_settings[setting_id] then
         clear_score_feed()
     end
 
-    if setting_id == "game_hit_sound_enabled" or setting_id == "game_kill_sound_enabled" then
+    if setting_id == "enabled" or
+        setting_id == "game_hit_sound_enabled" or
+        setting_id == "game_kill_sound_enabled" then
         if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.rebuild_silenced_patterns then
             HKS.HitKillSoundsEvents.rebuild_silenced_patterns()
         end
@@ -484,6 +535,10 @@ HKS.on_setting_changed = function(setting_id)
 end
 
 HKS.on_enabled = function()
+    initialize_mod_runtime()
+    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.rebuild_silenced_patterns then
+        HKS.HitKillSoundsEvents.rebuild_silenced_patterns()
+    end
     if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.invalidate_settings then
         HKS.HitKillHitmarkerManager.invalidate_settings()
     end
@@ -495,6 +550,9 @@ end
 HKS.on_disabled = function()
     stop_hit_kill_audio()
     clear_kill_state()
+    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.rebuild_silenced_patterns then
+        HKS.HitKillSoundsEvents.rebuild_silenced_patterns()
+    end
     if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.invalidate_settings then
         HKS.HitKillHitmarkerManager.invalidate_settings()
     end
@@ -529,6 +587,12 @@ HKS.on_unload = function()
         end
         if HKS.HitKillSoundsEvents.clear_valorant_icon_state then
             HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+        end
+        if HKS.HitKillSoundsEvents.clear_attribution_state then
+            HKS.HitKillSoundsEvents.clear_attribution_state()
+        end
+        if HKS.HitKillSoundsEvents.rebuild_silenced_patterns then
+            HKS.HitKillSoundsEvents.rebuild_silenced_patterns()
         end
     end
 

@@ -49,8 +49,16 @@ function KillstreakCounter:is_expired(now)
     end
 
     local current_time = tonumber(now) or 0
+    if current_time < self.last_kill_time then
+        return true
+    end
 
-    return current_time - self.last_kill_time >= get_reset_time()
+    local reset_time = get_reset_time()
+    if reset_time <= 0 then
+        return current_time > self.last_kill_time
+    end
+
+    return current_time - self.last_kill_time >= reset_time
 end
 
 -- Return the next sequence number without changing counter state.  Consumers use

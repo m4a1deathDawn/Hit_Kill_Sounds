@@ -14,12 +14,14 @@ local valorant_icon_counter = killstreak_counters.valorant_icon_counter
 local VALORANT_DISPLAY_MAX = 5
 local AUDIO_PRIORITY = AudioBackend and AudioBackend.PRIORITY or {
     BOSS = 0,
-    HEADSHOT_KILL = 1,
-    CF_KILL = 1,
-    VALORANT_KILL = 1,
-    KILL = 2,
-    HEADSHOT_HIT = 3,
-    HIT = 4,
+    SPECIAL_KILL = 1,
+    ELITE_KILL = 2,
+    HEADSHOT_KILL = 3,
+    CF_KILL = 3,
+    VALORANT_KILL = 3,
+    KILL = 4,
+    HEADSHOT_HIT = 5,
+    HIT = 6,
 }
 
 -- 引入AttackSettings用于攻击结果检测
@@ -52,21 +54,17 @@ local BLITZ_DAMAGE_PROFILES = {
     -- Veteran
     frag_grenade = "veteran_frag_grenade",
     close_frag_grenade = "veteran_frag_grenade",
-    frag_grenade_impact = "veteran_frag_grenade",
     krak_grenade = "veteran_krak_grenade",
     close_krak_grenade = "veteran_krak_grenade",
     krak_grenade_impact = "veteran_krak_grenade",
     smoke_grenade = "veteran_smoke_grenade",
     -- Zealot
     shock_grenade = "zealot_shock_grenade",
-    shock_grenade_stun_interval = "zealot_shock_grenade",
-    fire_grenade_impact = "zealot_fire_grenade",
     flame_grenade_liquid_area_fire_burning = "zealot_fire_grenade",
     zealot_throwing_knives = "zealot_throwing_knives",
     -- Ogryn
     ogryn_grenade = "ogryn_grenade_frag",
     close_ogryn_grenade = "ogryn_grenade_frag",
-    ogryn_grenade_impact = "ogryn_grenade_frag",
     ogryn_grenade_box_impact = "ogryn_grenade_box",
     ogryn_grenade_box_cluster_impact = "ogryn_grenade_box",
     ogryn_box_cluster_frag_grenade = "ogryn_grenade_box",
@@ -87,13 +85,10 @@ local BLITZ_DAMAGE_PROFILES = {
     psyker_protectorate_chain_lighting_fast = "psyker_chain_lightning",
     psyker_protectorate_spread_chain_lightning_interval = "psyker_chain_lightning",
     psyker_protectorate_channel_chain_lightning_activated = "psyker_chain_lightning",
-    psyker_heavy_swings_shock = "psyker_chain_lightning",
     psyker_stun = "psyker_chain_lightning",
-    chain_lightning_killing_blow = "psyker_chain_lightning",
     -- Arbites (adamant)
     adamant_grenade = "adamant_grenade",
     close_adamant_grenade = "adamant_grenade",
-    adamant_grenade_impact = "adamant_grenade",
     whistle_explosion = "adamant_whistle",
     close_whistle_explosion = "adamant_whistle",
     shock_mine_self_destruct = "adamant_shock_mine",
@@ -104,7 +99,6 @@ local BLITZ_DAMAGE_PROFILES = {
     broker_tox_grenade = "broker_tox_grenade",
     broker_missile_launcher_explosion = "broker_missile_launcher",
     broker_missile_launcher_explosion_close = "broker_missile_launcher",
-    broker_missile_launcher_impact = "broker_missile_launcher",
     missile_launcher_knockback = "broker_missile_launcher",
     -- Cryptic
     arc_grenade = "arc_grenade",
@@ -176,7 +170,6 @@ local WEAPON_EXPLOSION_SLOT_BY_PROFILE = {
     boltpistol_m2_stop_explosion = "slot_secondary",
     boltpistol_stop_explosion = "slot_secondary",
     plasma_demolition = "slot_secondary",
-    plasma_overheat = "slot_secondary",
     close_charged_plasma_demolition_p1_m2 = "slot_secondary",
     close_light_plasma_demolition = "slot_secondary",
     close_light_plasma_demolition_p1_m2 = "slot_secondary",
@@ -191,11 +184,8 @@ local WEAPON_EXPLOSION_SLOT_BY_PROFILE = {
     close_force_staff_p4_demolition = "slot_secondary",
     force_staff_p4_demolition = "slot_secondary",
     needlepistol_explosion_parent = "slot_secondary",
+    needlepistol_explosion_1 = "slot_secondary",
     phosphor_pistol_backblast_explosion = "slot_secondary",
-    primer_explosion = "slot_secondary",
-    primer_explosion_close = "slot_secondary",
-    primer_gas = "slot_secondary",
-    primer_stun = "slot_secondary",
     powermaul_explosion = "slot_primary",
     powermaul_explosion_outer = "slot_primary",
     powermaul_explosion_m2 = "slot_primary",
@@ -228,7 +218,74 @@ local PROP_EXPLOSION_PROFILES = {
     attack_valkyrie_missile_explosion_close = true,
     expeditions_lightning_strike_explosion = true,
     expeditions_lightning_strike_explosion_close = true,
+    expedition_airstrike_nuke = true,
+    expedition_airstrike_nuke_close = true,
+    expedition_artillery_strike = true,
+    expedition_artillery_strike_close = true,
+    expedition_trap_explosive = true,
+    expedition_trap_explosive_close = true,
+    expedition_trap_fire = true,
+    expedition_trap_shock = true,
 }
+
+-- 聚合跨职业共享模板配置与运行时归属/观察缓存，避免顶层 local 膨胀。
+local ATTRIBUTION_CFG = {
+    TOX_GRENADE_WINDOW = 30.0,
+    NEEDLE_SPECIAL_WINDOW = 13.0,
+    UNIT_DAMAGE_TTL = 60.0,
+    UNIT_DAMAGE_MAX = 128,
+    UNIT_DAMAGE_PRUNE_INTERVAL = 5.0,
+    SHARED_GRENADE_IMPACTS = {
+        fire_grenade_impact = {
+            zealot_fire_grenade = true,
+            broker_tox_grenade = true,
+        },
+        frag_grenade_impact = {
+            veteran_frag_grenade = true,
+            veteran_smoke_grenade = true,
+            zealot_shock_grenade = true,
+            ogryn_grenade_box = true,
+            adamant_shock_mine = true,
+            adamant_area_buff_drone = true,
+            dauntless_holy_grenade = true,
+        },
+        adamant_grenade_impact = {
+            adamant_grenade = true,
+            arc_grenade = true,
+        },
+        ogryn_grenade_impact = {
+            ogryn_grenade_frag = true,
+        },
+        broker_missile_launcher_impact = {
+            broker_missile_launcher = true,
+        },
+    },
+    DEFAULT_GRENADE_WEAPON_PREFIXES = {
+        "flamer_p1",
+        "forcestaff_p2",
+        "phosphor_pistol",
+        "meltagun_p1",
+    },
+}
+
+local attribution_state = {
+    last_broker_tox_grenade_t = -100,
+    last_needlepistol_m1_special_t = -100,
+    observed_unit_damage = {},
+    observed_unit_damage_count = 0,
+    last_damage_prune_t = 0,
+}
+
+local function clear_attribution_state()
+    attribution_state.last_broker_tox_grenade_t = -100
+    attribution_state.last_needlepistol_m1_special_t = -100
+    local observed = attribution_state.observed_unit_damage
+    for unit in pairs(observed) do
+        observed[unit] = nil
+    end
+    attribution_state.observed_unit_damage_count = 0
+    attribution_state.last_damage_prune_t = 0
+end
 
 local ability_display_name_cache = nil
 
@@ -352,8 +409,6 @@ local NON_DOT_DAMAGE_PROFILES = {
 local VALID_HIT_RESULTS = {
     [AttackSettings.attack_results.damaged] = true,
     [AttackSettings.attack_results.toughness_absorbed] = true,
-    [AttackSettings.attack_results.toughness_absorbed_melee] = true,
-    [AttackSettings.attack_results.toughness_broken] = true,
 }
 
 -- §11.B 同伴攻击识别：保留 Adamant 狗 attack_type，并按精确伤害配置补充 Servo skull。
@@ -583,32 +638,61 @@ end
 _scan_cf_assets()
 
 -- §13.B.4 图标 HTTP 加载（mod 加载阶段）
+local function _safe_unload_legacy_texture(url)
+    if Managers and Managers.url_loader and Managers.url_loader.unload_texture then
+        pcall(Managers.url_loader.unload_texture, Managers.url_loader, url)
+    end
+end
+
 local function _preload_cf_icons_legacy()
     if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.start_player then
         HKS.HitKillSoundsPlayer.start_player()
     end
 
     if not HKS.HitKillSoundsPlayer or not HKS.HitKillSoundsPlayer.host then return end
+    if not (Managers and Managers.url_loader and Managers.url_loader.load_texture) then return end
     local host = HKS.HitKillSoundsPlayer.host
     local cf_base = "image?path=cartoon_preview/kill_icon/cf/"
 
     -- 当前发布包只有 1-6；不要在 legacy HTTP 路径中无条件请求 30 个文件。
     for i = 1, CF_KILL_ICONS_MAX do
         local idx = i
-        Managers.url_loader:load_texture(host .. cf_base .. "kill" .. idx .. ".png"):next(function(data)
-            if data and data.texture then
-                cf_icon_tex[idx] = data.texture
-                CF_KILL_ICONS_MAX = math.max(CF_KILL_ICONS_MAX, idx)
+        local url = host .. cf_base .. "kill" .. idx .. ".png"
+        local promise = Managers.url_loader:load_texture(url, false)
+        if promise and promise.next then
+            promise:next(function(data)
+                if data and data.is_ok ~= false and data.texture then
+                    cf_icon_tex[idx] = data.texture
+                    CF_KILL_ICONS_MAX = math.max(CF_KILL_ICONS_MAX, idx)
+                else
+                    _safe_unload_legacy_texture(url)
+                end
+            end)
+            if promise.catch then
+                promise:catch(function()
+                    _safe_unload_legacy_texture(url)
+                end)
             end
-        end)
+        end
     end
 
     -- 首杀爆头图标（独立 key，不进数字索引）
-    Managers.url_loader:load_texture(host .. cf_base .. "headshot_gold.png"):next(function(data)
-        if data and data.texture then
-            cf_icon_tex["headshot_gold"] = data.texture
+    local hs_url = host .. cf_base .. "headshot_gold.png"
+    local hs_promise = Managers.url_loader:load_texture(hs_url, false)
+    if hs_promise and hs_promise.next then
+        hs_promise:next(function(data)
+            if data and data.is_ok ~= false and data.texture then
+                cf_icon_tex["headshot_gold"] = data.texture
+            else
+                _safe_unload_legacy_texture(hs_url)
+            end
+        end)
+        if hs_promise.catch then
+            hs_promise:catch(function()
+                _safe_unload_legacy_texture(hs_url)
+            end)
         end
-    end)
+    end
 end
 
 local function _preload_cf_icons()
@@ -623,6 +707,30 @@ end
 
 local valorant_icon_tex = {}
 local valorant_icons_load_started = false
+local valorant_icons_next_retry_at = 0
+
+local function _valorant_retry_now()
+    if Managers and Managers.time and Managers.time.time then
+        local ok, t = pcall(Managers.time.time, Managers.time, "main")
+        if ok and type(t) == "number" then
+            return t
+        end
+    end
+    return 0
+end
+
+local function _valorant_icons_ready()
+    local keys = HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.VALORANT_TEXTURE_KEYS
+    if type(keys) ~= "table" then
+        return false
+    end
+    for key in pairs(keys) do
+        if valorant_icon_tex[key] == nil then
+            return false
+        end
+    end
+    return true
+end
 
 local function _preload_valorant_icons_legacy()
     if HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.start_player then
@@ -630,27 +738,74 @@ local function _preload_valorant_icons_legacy()
     end
 
     local host = HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.host
-    if not host then return end
+    if not host or not (Managers and Managers.url_loader and Managers.url_loader.load_texture) then
+        valorant_icons_load_started = false
+        valorant_icons_next_retry_at = _valorant_retry_now() + 5.0
+        return
+    end
 
     local keys = HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.VALORANT_TEXTURE_KEYS or {}
+    local pending = 0
+    for _ in pairs(keys) do
+        pending = pending + 1
+    end
+    if pending == 0 then
+        valorant_icons_load_started = false
+        return
+    end
+
+    valorant_icons_load_started = true
+    local function on_item_done()
+        pending = pending - 1
+        if pending <= 0 and not _valorant_icons_ready() then
+            valorant_icons_load_started = false
+            valorant_icons_next_retry_at = _valorant_retry_now() + 5.0
+        end
+    end
+
     for key, filename in pairs(keys) do
         local texture_key = key
-        Managers.url_loader:load_texture(host .. "image?path=cartoon_preview/kill_icon/valorant/" .. filename):next(function(data)
-            if data and data.texture then
-                valorant_icon_tex[texture_key] = data.texture
+        local url = host .. "image?path=cartoon_preview/kill_icon/valorant/" .. filename
+        local promise = Managers.url_loader:load_texture(url, false)
+        if promise and promise.next then
+            promise:next(function(data)
+                if data and data.is_ok ~= false and data.texture then
+                    valorant_icon_tex[texture_key] = data.texture
+                else
+                    _safe_unload_legacy_texture(url)
+                end
+                on_item_done()
+            end)
+            if promise.catch then
+                promise:catch(function()
+                    _safe_unload_legacy_texture(url)
+                    on_item_done()
+                end)
             end
-        end)
+        else
+            on_item_done()
+        end
     end
 end
 
 local function _preload_valorant_icons()
-    if valorant_icons_load_started then return end
+    if _valorant_icons_ready() or valorant_icons_load_started then return end
+    local now = _valorant_retry_now()
+    if now > 0 and now < valorant_icons_next_retry_at then return end
     valorant_icons_load_started = true
     if HKS.HitKillSoundsAssetsBackend then
-        HKS.HitKillSoundsAssetsBackend.load_valorant_icons(valorant_icon_tex, _preload_valorant_icons_legacy)
+        HKS.HitKillSoundsAssetsBackend.load_valorant_icons(
+            valorant_icon_tex,
+            _preload_valorant_icons_legacy,
+            function(is_ok)
+                if not is_ok and not _valorant_icons_ready() then
+                    valorant_icons_load_started = false
+                    valorant_icons_next_retry_at = _valorant_retry_now() + 5.0
+                end
+            end
+        )
     else
         _preload_valorant_icons_legacy()
-        valorant_icons_load_started = false
     end
 end
 
@@ -861,8 +1016,9 @@ local function _cf_on_boss_kill(is_headshot, cf_sound_active, cf_icon_active, no
         local track = get_kill_track(is_headshot, use_normal_sound)
         local sound_kind = is_headshot and "boss_headshot" or "boss_kill"
 
-        queue_sound(assets.boss, track, volume, AUDIO_PRIORITY.BOSS, sound_kind)
+        return queue_sound(assets.boss, track, volume, AUDIO_PRIORITY.BOSS, sound_kind)
     end
+    return false
 end
 
 -- §33：只按 basename 分类；旧式 melee_hits_* 没有 play_ 前缀。
@@ -898,8 +1054,6 @@ local HIT_WWISE_EXACT_EVENTS = {
     ["play_combat_weapon_chainsword_hit_res"] = true,
     ["play_weapon_addon_hit_thunderhammer_sparks"] = true,
     ["play_powermaul_1h_stuck_impact"] = true,
-    ["play_powermaul_1h_stuck_impact_died"] = true,
-    ["play_psyker_lightning_bolt_impact_death"] = true,
     ["play_crossbow_p1_impact_special"] = true,
     ["play_ability_dauntless_whip_impact"] = true,
 }
@@ -910,11 +1064,19 @@ local KILL_WWISE_EXACT_EVENTS = {
     play_monster_killed = true,
     play_husk_killed = true,
     play_ogryn_killed = true,
+    play_hit_indicator_death_knife = true,
+    play_indicator_death_psyker = true,
+    play_indicator_death_psyker_husk = true,
+    play_indicator_force_kill_2d = true,
+    play_powermaul_1h_stuck_impact_died = true,
+    play_psyker_lightning_bolt_impact_death = true,
 }
 local NON_HIT_WWISE_FAMILIES = {
     "play_player_get_hit",
     "play_toughness_hits",
     "play_ogryn_hit_chest",
+    -- impact_fx_minion_large_caliber.lua：敌方大口径子弹击中墙体/护盾环境音，非玩家命中反馈。
+    "play_bullet_hits_gen_minion",
     -- minion_backstab_settings.lua / player_character_sound_event_aliases.lua：玩家危险预警。
     "play_backstab_indicator",
     "play_indicator_backstab",
@@ -929,6 +1091,12 @@ local kill_events_silenced = false
 
 -- 保留原有设置刷新入口；两个开关独立缓存，不再构造混合的 substring 表。
 local function rebuild_silenced_patterns()
+    local mod_active = HKS:get("enabled") ~= false and (not HKS.is_enabled or HKS:is_enabled())
+    if not mod_active then
+        hit_events_silenced = false
+        kill_events_silenced = false
+        return
+    end
     hit_events_silenced = not HKS:get("game_hit_sound_enabled")
     kill_events_silenced = not HKS:get("game_kill_sound_enabled")
 end
@@ -1533,7 +1701,7 @@ local function play_hit_sound(is_headshot, is_melee)
     return false
 end
 
-local function play_kill_sound(is_headshot, is_boss)
+local function play_kill_sound(is_headshot, is_boss, enemy_tier)
     local TRACKS = HKS.HitKillSoundsPlayer.TRACKS
     if is_boss and HKS:get("boss_kill_sound_enabled") ~= false and BFV_BOSS_KILL_SOUND then
         local boss_volume = tonumber(HKS:get("kill_volume")) or 100
@@ -1543,13 +1711,28 @@ local function play_kill_sound(is_headshot, is_boss)
         end
     end
 
-    local game
+    local game = nil
     local use_normal_sound = is_headshot and HKS:get("kill_headshot_use_normal") == true
 
-    if is_headshot then
-        game = HKS:get("kill_headshot_game") or HKS:get("kill_game") or "BF1"
-    else
-        game = HKS:get("kill_game_normal") or HKS:get("kill_game") or "BF1"
+    -- 仅在关闭连杀音效后的常规击杀音路径生效：专家/精英阶层独立音源覆盖（默认 INHERIT 跟随常规）。
+    if enemy_tier == "special" then
+        local special_game = HKS:get("kill_special_game")
+        if type(special_game) == "string" and special_game ~= "" and special_game ~= "INHERIT" then
+            game = special_game
+        end
+    elseif enemy_tier == "elite" then
+        local elite_game = HKS:get("kill_elite_game")
+        if type(elite_game) == "string" and elite_game ~= "" and elite_game ~= "INHERIT" then
+            game = elite_game
+        end
+    end
+
+    if not game then
+        if is_headshot then
+            game = HKS:get("kill_headshot_game") or HKS:get("kill_game") or "BF1"
+        else
+            game = HKS:get("kill_game_normal") or HKS:get("kill_game") or "BF1"
+        end
     end
     local volume = get_kill_volume(is_headshot)
     local sound_type = is_headshot and not use_normal_sound and "headshot" or "normal"
@@ -1572,7 +1755,18 @@ local function play_kill_sound(is_headshot, is_boss)
 
     if sound_file then
         local track = is_headshot and not use_normal_sound and TRACKS.KILL_HEADSHOT or TRACKS.KILL_NORMAL
-        local priority = is_headshot and AUDIO_PRIORITY.HEADSHOT_KILL or AUDIO_PRIORITY.KILL
+        local priority
+        if is_boss or enemy_tier == "boss" then
+            priority = AUDIO_PRIORITY.BOSS
+        elseif enemy_tier == "special" then
+            priority = AUDIO_PRIORITY.SPECIAL_KILL
+        elseif enemy_tier == "elite" then
+            priority = AUDIO_PRIORITY.ELITE_KILL
+        elseif is_headshot then
+            priority = AUDIO_PRIORITY.HEADSHOT_KILL
+        else
+            priority = AUDIO_PRIORITY.KILL
+        end
         local sound_kind = is_headshot and "kill_headshot" or "kill_normal"
 
         queue_sound(sound_file, track, volume, priority, sound_kind)
@@ -1583,7 +1777,7 @@ local function play_kill_sound(is_headshot, is_boss)
                 BFV_HEADSHOT_ADD_SOUND,
                 TRACKS.KILL_NORMAL,
                 volume,
-                AUDIO_PRIORITY.KILL,
+                priority,
                 "kill_headshot_add",
                 "bfv_headshot_add"
             )
@@ -1623,7 +1817,8 @@ end
 local function resolve_bf1_dot_weapon_name(damage_profile)
     local profile_name = damage_profile and damage_profile.name
     local damage_type = damage_profile and damage_profile.damage_type
-    if ELECTROCUTION_DOT_PROFILES[profile_name] then
+    if ELECTROCUTION_DOT_PROFILES[profile_name] or
+        (damage_types.electrocution ~= nil and damage_type == damage_types.electrocution) then
         return HKS:localize("bf1_weapon_dot_electrocution")
     elseif (damage_types.holy ~= nil and damage_type == damage_types.holy) or
         profile_name == "dauntless_holy_damage" then
@@ -1859,6 +2054,167 @@ local function resolve_ability_label(attacking_unit, ability_type, explicit_abil
     return nil
 end
 
+local function canonicalize_ability_name(ability_name)
+    if type(ability_name) ~= "string" or ability_name == "" then
+        return nil
+    end
+    return ABILITY_DISPLAY_ALIASES[ability_name] or ability_name
+end
+
+local function has_template_prefix(weapon_template, prefixes)
+    local name = type(weapon_template) == "table" and weapon_template.name
+    if type(name) ~= "string" then
+        return false
+    end
+    for i = 1, #prefixes do
+        local prefix = prefixes[i]
+        if string.sub(name, 1, #prefix) == prefix then
+            return true
+        end
+    end
+    return false
+end
+
+local function record_local_attribution_activity(profile_name, attacking_unit, now)
+    if type(profile_name) ~= "string" or not attacking_unit then
+        return
+    end
+    local canonical_grenade = canonicalize_ability_name(get_equipped_ability_name(attacking_unit, "grenade_ability"))
+    if profile_name == "broker_tox_grenade" or
+        (profile_name == "fire_grenade_impact" and canonical_grenade == "broker_tox_grenade") then
+        attribution_state.last_broker_tox_grenade_t = now
+    end
+
+    if profile_name == "needlepistol_explosion_1" or profile_name == "default_needlepistol_dart" then
+        local visual_loadout_ext = ScriptUnit.has_extension(attacking_unit, "visual_loadout_system")
+        local secondary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_secondary")
+        if secondary_wt and secondary_wt.name == "needlepistol_p1_m1" then
+            if profile_name == "needlepistol_explosion_1" then
+                attribution_state.last_needlepistol_m1_special_t = now
+            else
+                local unit_data_ext = ScriptUnit.has_extension(attacking_unit, "unit_data_system")
+                local ok_slot, slot_comp = pcall(
+                    unit_data_ext and unit_data_ext.read_component or function() return nil end,
+                    unit_data_ext,
+                    "slot_secondary"
+                )
+                if ok_slot and slot_comp and slot_comp.special_active == true then
+                    attribution_state.last_needlepistol_m1_special_t = now
+                end
+            end
+        end
+    end
+end
+
+local function resolve_shared_special_profile_name(
+    profile_name, attacking_unit, visual_loadout_ext, attack_type, is_dot_damage, now
+)
+    if type(profile_name) ~= "string" then
+        return nil
+    end
+
+    local canonical_grenade = canonicalize_ability_name(get_equipped_ability_name(attacking_unit, "grenade_ability"))
+
+    -- Shared grenade canister impact profiles: resolve strictly from currently equipped blitz.
+    local allowed_impacts = ATTRIBUTION_CFG.SHARED_GRENADE_IMPACTS[profile_name]
+    if allowed_impacts then
+        if canonical_grenade and allowed_impacts[canonical_grenade] then
+            local label = localize_ability_by_name(canonical_grenade)
+            if label then
+                return label
+            end
+        end
+        return HKS:localize("bf1_weapon_explosion")
+    end
+
+    -- Shared cross-class electrocution / Arc Maul profiles.
+    if profile_name == "chain_lightning_killing_blow" then
+        if canonical_grenade == "psyker_chain_lightning" then
+            local label = localize_ability_by_name("psyker_chain_lightning")
+            if label then
+                return label
+            end
+        end
+        local primary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_primary")
+        if primary_wt and type(primary_wt.name) == "string" and
+            string.sub(primary_wt.name, 1, 12) == "powermaul_p3" then
+            local primary_name = resolve_slot_weapon_name(visual_loadout_ext, "slot_primary")
+            if primary_name then
+                return primary_name
+            end
+        end
+        return HKS:localize("bf1_weapon_dot_electrocution")
+    elseif profile_name == "shock_grenade_stun_interval" then
+        if canonical_grenade == "zealot_shock_grenade" or canonical_grenade == "adamant_shock_mine" then
+            local label = localize_ability_by_name(canonical_grenade)
+            if label then
+                return label
+            end
+        end
+        return HKS:localize("bf1_weapon_dot_electrocution")
+    elseif profile_name == "psyker_heavy_swings_shock" then
+        if canonical_grenade == "psyker_chain_lightning" or canonical_grenade == "adamant_whistle" then
+            local label = localize_ability_by_name(canonical_grenade)
+            if label then
+                return label
+            end
+        end
+        return HKS:localize("bf1_weapon_dot_electrocution")
+    end
+
+    -- Shared toxin death explosion (Hive Scum Chem Grenade gas vs Needle Pistol Mk1 special).
+    if profile_name == "primer_explosion" or profile_name == "primer_explosion_close" then
+        local secondary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_secondary")
+        local has_needle_m1 = secondary_wt ~= nil and secondary_wt.name == "needlepistol_p1_m1"
+        local has_tox_grenade = canonical_grenade == "broker_tox_grenade"
+        if has_tox_grenade and not has_needle_m1 then
+            return localize_ability_by_name("broker_tox_grenade") or HKS:localize("bf1_weapon_explosion")
+        elseif has_needle_m1 and not has_tox_grenade then
+            return resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
+                or HKS:localize("bf1_weapon_explosion")
+        elseif has_tox_grenade and has_needle_m1 then
+            local tox_active = (now - attribution_state.last_broker_tox_grenade_t)
+                <= ATTRIBUTION_CFG.TOX_GRENADE_WINDOW
+            local needle_active = (now - attribution_state.last_needlepistol_m1_special_t)
+                <= ATTRIBUTION_CFG.NEEDLE_SPECIAL_WINDOW
+            if tox_active and not needle_active then
+                return localize_ability_by_name("broker_tox_grenade") or HKS:localize("bf1_weapon_explosion")
+            elseif needle_active and not tox_active then
+                return resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
+                    or HKS:localize("bf1_weapon_explosion")
+            end
+        end
+        return HKS:localize("bf1_weapon_explosion")
+    elseif profile_name == "primer_gas" then
+        local secondary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_secondary")
+        if secondary_wt and secondary_wt.name == "needlepistol_p1_m2" then
+            return resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
+                or HKS:localize("bf1_weapon_explosion")
+        end
+        return HKS:localize("bf1_weapon_explosion")
+    elseif profile_name == "primer_stun" and not is_dot_damage then
+        local secondary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_secondary")
+        if secondary_wt and type(secondary_wt.name) == "string" and
+            string.sub(secondary_wt.name, 1, 13) == "needlepistol_" then
+            return resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
+                or HKS:localize("bf1_weapon_explosion")
+        end
+        return HKS:localize("bf1_weapon_explosion")
+    elseif profile_name == "plasma_overheat" then
+        local secondary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_secondary")
+        if secondary_wt and type(secondary_wt.name) == "string" and
+            string.sub(secondary_wt.name, 1, 10) == "plasmagun_" then
+            return resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
+                or HKS:localize("bf1_weapon_explosion")
+        end
+        if attack_type == AttackSettings.attack_types.explosion then
+            return HKS:localize("bf1_weapon_explosion")
+        end
+    end
+
+    return nil
+end
+
 local function resolve_kill_weapon_name(
     damage_profile, attacking_unit, attack_type, is_dot_damage, is_companion_attack
 )
@@ -1870,25 +2226,51 @@ local function resolve_kill_weapon_name(
     end
 
     local profile_name = damage_profile and damage_profile.name
+    local unit_data_ext = attacking_unit and ScriptUnit.has_extension(attacking_unit, "unit_data_system")
+    local visual_loadout_ext = attacking_unit and ScriptUnit.has_extension(attacking_unit, "visual_loadout_system")
+    local now = (Managers and Managers.time and Managers.time:time("main")) or 0
 
-    -- 1. Unambiguous Blitz (grenade / psychic blitz / throwing knives) profiles first.
+    -- 0. Shared multi-source profiles (grenade impacts, primer explosions, cross-class shock, plasma overheat).
+    local shared_label = resolve_shared_special_profile_name(
+        profile_name, attacking_unit, visual_loadout_ext, attack_type, is_dot_damage, now
+    )
+    if shared_label then
+        return shared_label
+    end
+
+    -- 1. Blitz (grenade / psychic blitz / throwing knives) profiles, gated by currently equipped blitz
+    --    so Hordes/Expedition/shared buff explosions do not display another class's blitz.
     local blitz_ability = profile_name and BLITZ_DAMAGE_PROFILES[profile_name]
     if blitz_ability then
-        local blitz_label = resolve_ability_label(attacking_unit, "grenade_ability", blitz_ability)
-        if blitz_label then
-            return blitz_label
+        local equipped_grenade = canonicalize_ability_name(
+            get_equipped_ability_name(attacking_unit, "grenade_ability")
+        )
+        if not equipped_grenade or equipped_grenade == blitz_ability then
+            local blitz_label = resolve_ability_label(attacking_unit, "grenade_ability", blitz_ability)
+            if blitz_label then
+                return blitz_label
+            end
         end
         if attack_type == AttackSettings.attack_types.explosion then
             return HKS:localize("bf1_weapon_explosion")
         end
     end
 
-    -- 2. Unambiguous Combat Ability profiles (shouts, charges, discharge, chordclaw, etc.).
+    -- 2. Combat Ability profiles, gated by currently equipped combat ability so cross-class talent
+    --    explosions (e.g. Arbites Forceful reusing ogryn_charge_finish) do not misattribute.
     local combat_ability = profile_name and COMBAT_ABILITY_DAMAGE_PROFILES[profile_name]
     if combat_ability then
-        local combat_label = resolve_ability_label(attacking_unit, "combat_ability", combat_ability)
-        if combat_label then
-            return combat_label
+        local equipped_combat = canonicalize_ability_name(
+            get_equipped_ability_name(attacking_unit, "combat_ability")
+        )
+        if not equipped_combat or equipped_combat == combat_ability then
+            local combat_label = resolve_ability_label(attacking_unit, "combat_ability", combat_ability)
+            if combat_label then
+                return combat_label
+            end
+        end
+        if attack_type == AttackSettings.attack_types.explosion then
+            return HKS:localize("bf1_weapon_explosion")
         end
     end
 
@@ -1897,13 +2279,11 @@ local function resolve_kill_weapon_name(
         return resolve_bf1_dot_weapon_name(damage_profile)
     end
 
-    -- 4. Environmental / prop / barrel explosions.
+    -- 4. Environmental / prop / barrel / expedition explosions.
     if profile_name and PROP_EXPLOSION_PROFILES[profile_name] then
         return HKS:localize("bf1_weapon_explosion")
     end
 
-    local unit_data_ext = attacking_unit and ScriptUnit.has_extension(attacking_unit, "unit_data_system")
-    local visual_loadout_ext = attacking_unit and ScriptUnit.has_extension(attacking_unit, "visual_loadout_system")
     local inventory = unit_data_ext and unit_data_ext:read_component("inventory")
     local wielded_slot = inventory and inventory.wielded_slot
 
@@ -1918,16 +2298,25 @@ local function resolve_kill_weapon_name(
 
     -- 6. Shared default_grenade profile (Zealot Immolation pop vs weapon blessing minion explosions).
     if profile_name == "default_grenade" then
-        local equipped_grenade = get_equipped_ability_name(attacking_unit, "grenade_ability")
-        if equipped_grenade == "zealot_fire_grenade" and wielded_slot ~= "slot_secondary" then
+        local equipped_grenade = canonicalize_ability_name(
+            get_equipped_ability_name(attacking_unit, "grenade_ability")
+        )
+        local secondary_wt = get_slot_weapon_template(visual_loadout_ext, "slot_secondary")
+        local has_blessing_weapon = has_template_prefix(
+            secondary_wt, ATTRIBUTION_CFG.DEFAULT_GRENADE_WEAPON_PREFIXES
+        )
+        local has_fire_grenade = equipped_grenade == "zealot_fire_grenade"
+        if has_fire_grenade and (not has_blessing_weapon or wielded_slot ~= "slot_secondary") then
             local fire_label = resolve_ability_label(attacking_unit, "grenade_ability", "zealot_fire_grenade")
             if fire_label then
                 return fire_label
             end
         end
-        local ranged_name = resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
-        if ranged_name then
-            return ranged_name
+        if has_blessing_weapon then
+            local ranged_name = resolve_slot_weapon_name(visual_loadout_ext, "slot_secondary")
+            if ranged_name then
+                return ranged_name
+            end
         end
         return HKS:localize("bf1_weapon_explosion")
     end
@@ -2065,6 +2454,73 @@ local function resolve_bf1_kill_context(
     }
 end
 
+local function prune_observed_unit_damage(now, force)
+    local observed = attribution_state.observed_unit_damage
+    if not force and
+        attribution_state.observed_unit_damage_count < ATTRIBUTION_CFG.UNIT_DAMAGE_MAX and
+        (now - attribution_state.last_damage_prune_t) < ATTRIBUTION_CFG.UNIT_DAMAGE_PRUNE_INTERVAL then
+        return
+    end
+    attribution_state.last_damage_prune_t = now
+    local remaining = 0
+    local oldest_unit = nil
+    local oldest_t = math.huge
+    for unit, rec in pairs(observed) do
+        local expired = (now - (rec.t or 0)) > ATTRIBUTION_CFG.UNIT_DAMAGE_TTL
+        local alive = Unit and Unit.alive and Unit.alive(unit)
+        if expired or not alive then
+            observed[unit] = nil
+        else
+            remaining = remaining + 1
+            if (rec.t or 0) < oldest_t then
+                oldest_t = rec.t or 0
+                oldest_unit = unit
+            end
+        end
+    end
+    if remaining > ATTRIBUTION_CFG.UNIT_DAMAGE_MAX and oldest_unit then
+        observed[oldest_unit] = nil
+        remaining = remaining - 1
+    end
+    attribution_state.observed_unit_damage_count = remaining
+end
+
+local function observe_enemy_prekill_damage(attacked_unit, breed_or_nil, attack_result)
+    if not attacked_unit or is_kill_feedback_target_excluded(attacked_unit, breed_or_nil) then
+        return
+    end
+    if HKS:get("kill_icon_style") ~= "BF5" or not HKS:get("kill_icon_enabled") or
+        HKS:get("bf5_text_feedback_enabled") == false or HKS:get("bf5_hit_score_enabled") == false then
+        return
+    end
+    local observed = attribution_state.observed_unit_damage
+    if attack_result == AttackSettings.attack_results.died then
+        return
+    end
+    local health_ext = ScriptUnit.has_extension(attacked_unit, "health_system")
+    if not health_ext or not health_ext.max_health or not health_ext.damage_taken then
+        return
+    end
+    local ok_hp, max_hp = pcall(health_ext.max_health, health_ext)
+    local ok_dt, dmg_taken = pcall(health_ext.damage_taken, health_ext)
+    if ok_hp and ok_dt and type(max_hp) == "number" and max_hp > 0 and
+        type(dmg_taken) == "number" and dmg_taken >= 0 and dmg_taken < max_hp then
+        local now = (Managers and Managers.time and Managers.time:time("main")) or 0
+        local existing = observed[attacked_unit]
+        if existing then
+            existing.dmg = dmg_taken
+            existing.t = now
+        else
+            if attribution_state.observed_unit_damage_count >= ATTRIBUTION_CFG.UNIT_DAMAGE_MAX then
+                prune_observed_unit_damage(now, true)
+            end
+            observed[attacked_unit] = { dmg = dmg_taken, t = now }
+            attribution_state.observed_unit_damage_count = attribution_state.observed_unit_damage_count + 1
+        end
+        prune_observed_unit_damage(now, false)
+    end
+end
+
 local function submit_bf5_hit_score(attacked_unit, numeric_damage, now, is_kill)
     if HKS:get("bf5_text_feedback_enabled") == false or HKS:get("bf5_hit_score_enabled") == false then
         return
@@ -2089,6 +2545,14 @@ local function submit_bf5_hit_score(attacked_unit, numeric_damage, now, is_kill)
 
     local effective_damage = numeric_damage
     if is_kill and health_ext.damage_taken then
+        local observed = attribution_state.observed_unit_damage
+        local cached_rec = attacked_unit and observed[attacked_unit] or nil
+        if cached_rec then
+            observed[attacked_unit] = nil
+            attribution_state.observed_unit_damage_count = math.max(
+                0, attribution_state.observed_unit_damage_count - 1
+            )
+        end
         local ok_dt, dmg_taken = pcall(health_ext.damage_taken, health_ext)
         if ok_dt and type(dmg_taken) == "number" then
             if dmg_taken > max_hp then
@@ -2096,6 +2560,11 @@ local function submit_bf5_hit_score(attacked_unit, numeric_damage, now, is_kill)
                 effective_damage = math.max(0, math.min(numeric_damage, max_hp - prior_damage))
             elseif dmg_taken < max_hp then
                 effective_damage = math.max(0, math.min(numeric_damage, max_hp - dmg_taken))
+            elseif cached_rec and type(cached_rec.dmg) == "number" and
+                (now - (cached_rec.t or 0)) <= ATTRIBUTION_CFG.UNIT_DAMAGE_TTL then
+                -- 官方联机客户端 HuskHealthExtension:damage_taken() 被服务端 clamp 到 max_hp，
+                -- 使用击杀前观测到的累计伤血量裁剪溢出伤害。
+                effective_damage = math.max(0, math.min(numeric_damage, max_hp - cached_rec.dmg))
             end
         end
     end
@@ -2238,6 +2707,13 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         return
     end
 
+    -- 获取breed信息
+    local unit_data_extension = attacked_unit and ScriptUnit.has_extension(attacked_unit, "unit_data_system")
+    local breed_or_nil = unit_data_extension and unit_data_extension:breed()
+
+    -- 记录全队非致死命中后的敌方累计伤血，用于官方联机客户端 BF5 残血斩杀溢出裁剪。
+    observe_enemy_prekill_damage(attacked_unit, breed_or_nil, attack_result)
+
     -- 检查是否是本地玩家攻击
     local local_player = Managers.player and Managers.player:local_player_safe(1)
     if not local_player or not local_player.player_unit then
@@ -2248,9 +2724,12 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         return
     end
 
-    -- 获取breed信息
-    local unit_data_extension = attacked_unit and ScriptUnit.has_extension(attacked_unit, "unit_data_system")
-    local breed_or_nil = unit_data_extension and unit_data_extension:breed()
+    local damage_profile_name = damage_profile and damage_profile.name
+    record_local_attribution_activity(
+        damage_profile_name,
+        attacking_unit,
+        (Managers and Managers.time and Managers.time:time("main")) or 0
+    )
 
     -- 自定义击中反馈必须在 numeric_damage <= 0 早退之前分流，以完整支持 0 伤害格挡/免疫护甲与推搡。
     dispatch_custom_hitmarker(
@@ -2265,7 +2744,6 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
     )
 
     -- §11.B 同伴攻击判定（保留 Adamant 狗，并精确识别 Servo skull 直接伤害）
-    local damage_profile_name = damage_profile and damage_profile.name
     local is_companion_attack = (attack_type and COMPANION_ATTACK_TYPES[attack_type] == true) or
         (damage_profile_name and COMPANION_DAMAGE_PROFILES[damage_profile_name] == true)
 
@@ -2408,14 +2886,15 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
             valorant_icon_active
         )
 
+        local cf_boss_sound_played = false
         if is_boss then
-            _cf_on_boss_kill(
+            cf_boss_sound_played = _cf_on_boss_kill(
                 is_kill_headshot,
                 cf_sound_active,
                 cf_icon_active,
                 now,
                 ordinary_icon_streak_count
-            )
+            ) == true
         else
             if sound_streak_count then
                 _cf_on_sound_kill(is_kill_headshot, sound_streak_count)
@@ -2432,10 +2911,25 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
             _valorant_on_icon_kill(is_kill_headshot, valorant_icon_streak_count, now)
         end
 
-        -- 常规/BFV Boss 音效：仅当 CF / Valorant 连杀音效均未激活时（叠加 kill_sound_target_valid）
-        if not cf_sound_active and not valorant_sound_active and kill_sound_target_valid and dot_sound_allowed and
+        local kill_tags = breed_or_nil and breed_or_nil.tags or {}
+        local is_special_kill = breed_or_nil ~= nil and
+            (breed_or_nil.special == true or kill_tags.special == true)
+        local is_elite_kill = breed_or_nil ~= nil and
+            (breed_or_nil.elite == true or kill_tags.elite == true)
+        local kill_enemy_tier = "normal"
+        if is_boss then
+            kill_enemy_tier = "boss"
+        elseif is_special_kill then
+            kill_enemy_tier = "special"
+        elseif is_elite_kill then
+            kill_enemy_tier = "elite"
+        end
+
+        -- 常规/BFV Boss/精英/特感音效：仅当 CF / Valorant 连杀音效均未激活，或 CF Boss 专属音频缺失时回退。
+        local cf_sound_consumed = cf_sound_active and (not is_boss or cf_boss_sound_played)
+        if not cf_sound_consumed and not valorant_sound_active and kill_sound_target_valid and dot_sound_allowed and
             companion_kill_sound_allowed and melee_kill_sound_allowed and HKS:get("kill_sound_enabled") then
-            play_kill_sound(is_kill_headshot, is_boss)
+            play_kill_sound(is_kill_headshot, is_boss, kill_enemy_tier)
         end
 
         -- BF5 图标：仅当 CF / Valorant 图标未激活时（叠加 kill_icon_target_valid）
@@ -2446,24 +2940,22 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
             local bf5_kill_ctx = nil
             if HKS:get("bf5_text_feedback_enabled") ~= false then
                 submit_bf5_hit_score(attacked_unit, numeric_damage, now, true)
-                local tags = breed_or_nil and breed_or_nil.tags or {}
-                local is_special = breed_or_nil and (breed_or_nil.special == true or tags.special == true) or false
-                local is_elite = breed_or_nil and (breed_or_nil.elite == true or tags.elite == true) or false
                 local base_score = 100
                 local priority = is_kill_headshot and 2 or 1
                 if is_bfv_boss then
                     base_score = 500
                     priority = 5
-                elseif is_special then
+                elseif is_special_kill then
                     base_score = 250
                     priority = 4
-                elseif is_elite then
+                elseif is_elite_kill then
                     base_score = 200
                     priority = 3
                 end
                 bf5_kill_ctx = {
                     is_headshot = is_kill_headshot == true,
                     is_boss = is_bfv_boss,
+                    enemy_tier = kill_enemy_tier,
                     victim_name = resolve_victim_name(breed_or_nil),
                     weapon_name = resolve_kill_weapon_name(
                         damage_profile, attacking_unit, attack_type, is_dot_damage, is_companion_attack
@@ -2472,7 +2964,7 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
                     priority = priority,
                 }
             end
-            HKS.HitKillIconManager.show_icon(is_kill_headshot, is_bfv_boss, bf5_kill_ctx)
+            HKS.HitKillIconManager.show_icon(is_kill_headshot, is_bfv_boss, bf5_kill_ctx, kill_enemy_tier)
         end
 
         -- BF1 图标：仅当 CF / Valorant 图标未激活时（叠加 kill_icon_target_valid）
@@ -2509,6 +3001,12 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
 
     -- 命中音效子开关关闭时静默
     if not HKS:get("hit_sound_enabled") then
+        return
+    end
+
+    -- 排除玩家自伤/友伤、普通可破坏物（油桶等 prop）以及剧情死亡阶段的 Boss。
+    if is_kill_feedback_target_excluded(attacked_unit, breed_or_nil) or
+        is_scripted_death_finished(attacked_unit, breed_or_nil) then
         return
     end
 
@@ -2565,6 +3063,22 @@ HKS.HitKillSoundsEvents.init_damage_hooks = function()
         handle_attack_result(damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike)
     end)
 
+    -- 记录本地玩家投掷化学手雷的时机，处理初始爆炸未命中敌人仅靠毒雾殉爆的场景。
+    HKS:hook_safe(CLASS.PlayerUnitAbilityExtension, "consume_ability_charge", function(self, ability_type)
+        if ability_type ~= "grenade_ability" then
+            return
+        end
+        local local_player = Managers.player and Managers.player:local_player_safe(1)
+        if not local_player or not local_player.player_unit or self._unit ~= local_player.player_unit then
+            return
+        end
+        local abilities = self._equipped_abilities
+        local grenade = abilities and abilities.grenade_ability
+        if grenade and canonicalize_ability_name(grenade.name) == "broker_tox_grenade" then
+            attribution_state.last_broker_tox_grenade_t = (Managers and Managers.time and Managers.time:time("main")) or 0
+        end
+    end)
+
     -- 自定义击中反馈就绪后接管原生命中指示器；未开启或异步加载未就绪时自动透传原版。
     HKS:hook(CLASS.HudElementCrosshair, "hit_indicator", function(func, self)
         local hm_manager = HKS.HitKillHitmarkerManager
@@ -2596,6 +3110,7 @@ HKS.HitKillSoundsEvents.init_damage_hooks = function()
 end
 
 HKS.HitKillSoundsEvents.rebuild_silenced_patterns = rebuild_silenced_patterns
+HKS.HitKillSoundsEvents.clear_attribution_state = clear_attribution_state
 HKS.HitKillSoundsEvents._preload_cf_icons = _preload_cf_icons  -- 暴露给 HudHitKillCF.init 调用（修复时序问题）
 HKS.HitKillSoundsEvents._preload_valorant_icons = _preload_valorant_icons
 -- 兼容旧调用方：reset_cf_state 现在只清理图标显示状态，不触碰任何计数器。

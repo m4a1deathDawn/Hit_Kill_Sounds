@@ -394,7 +394,13 @@ manager.ensure_active_style_loaded = function()
     end
 end
 
+local _mounted_count = 0
+local _visible_count = 0
+
 manager.is_ready_for_override = function()
+    if _mounted_count <= 0 or (HKS.is_enabled and not HKS:is_enabled()) then
+        return false
+    end
     local settings = refresh_settings_cache()
     if not settings.enabled or not settings.hitmarker_enabled then
         return false
@@ -518,6 +524,9 @@ local function configure_scale_impulse(anim, was_active, is_rapid_hit, is_kill, 
 end
 
 manager.push_hit = function(shape, color_key, priority, is_boss_kill, is_kill, impact_weight)
+    if _mounted_count <= 0 or _visible_count <= 0 then
+        return
+    end
     local settings = refresh_settings_cache()
     if not settings.enabled or not settings.hitmarker_enabled then
         return
@@ -904,10 +913,36 @@ HudHitKillHitmarker.init = function(self, parent, draw_layer, start_scale)
     self._crosshair_position_y = 0
     self._was_active = false
     self._has_active_content = false
+    self._is_visible = false
+    _mounted_count = _mounted_count + 1
+
+    if HKS.is_enabled and not HKS:is_enabled() then
+        return
+    end
 
     local settings = refresh_settings_cache()
     if settings.enabled and settings.hitmarker_enabled then
         ensure_style_loaded(settings.style)
+    end
+end
+
+HudHitKillHitmarker.set_visible = function(self, visible, ui_renderer, use_retained_mode)
+    HudHitKillHitmarker.super.set_visible(self, visible, ui_renderer, use_retained_mode)
+    local next_visible = visible == true
+    if self._is_visible ~= next_visible then
+        self._is_visible = next_visible
+        if next_visible then
+            _visible_count = _visible_count + 1
+            _state.snap_position = true
+        else
+            _visible_count = math.max(0, _visible_count - 1)
+        end
+    end
+    if not next_visible then
+        manager.clear()
+        clear_widget(self._widgets_by_name and self._widgets_by_name.hitmarker)
+        self._was_active = false
+        self._has_active_content = false
     end
 end
 
@@ -1064,6 +1099,11 @@ HudHitKillHitmarker._draw_widgets = function(self, dt, t, input_service, ui_rend
 end
 
 HudHitKillHitmarker.destroy = function(self, ui_renderer)
+    _mounted_count = math.max(0, _mounted_count - 1)
+    if self._is_visible then
+        self._is_visible = false
+        _visible_count = math.max(0, _visible_count - 1)
+    end
     manager.clear()
     clear_widget(self._widgets_by_name and self._widgets_by_name.hitmarker)
     self._was_active = false

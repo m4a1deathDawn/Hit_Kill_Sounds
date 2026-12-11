@@ -13,6 +13,7 @@ local LIVE_VOLUME_MAX_DISTANCE = 100
 local STOP_FADE_OUT_DURATION = 0.4
 local MAX_INIT_RETRIES = 5
 local INIT_RETRY_INTERVAL = 0.5
+local PLAYING_POLL_INTERVAL = 0.5
 
 local BGM_FILES = {
     "Lobby_BGM1.mp3",
@@ -45,7 +46,6 @@ local failed_tracks = {}
 local play_id
 local current_index
 local previous_index
-local current_file
 local generation = 0
 local last_mode
 local playback_blocked = false
@@ -56,6 +56,23 @@ local volume_update_pending = false
 local bgm_clock = 0
 local init_retry_count = 0
 local retry_after_clock = 0
+local next_playing_poll_at = 0
+
+local function loc_bgm(key, fallback, ...)
+    if HKS and type(HKS.localize) == "function" then
+        local ok, text = pcall(HKS.localize, HKS, key, ...)
+        if ok and type(text) == "string" and text ~= "" and text ~= "<" .. key .. ">" then
+            return text
+        end
+    end
+    if select("#", ...) > 0 then
+        local ok_fmt, formatted = pcall(string.format, fallback, ...)
+        if ok_fmt then
+            return formatted
+        end
+    end
+    return fallback
+end
 
 local function warn_once(key, message)
     if warnings[key] then
@@ -139,7 +156,11 @@ local function validate_bgm_files()
         if file_exists(path) == false then
             warn_once(
                 "missing_file",
-                "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because the file is missing: " .. path
+                loc_bgm(
+                    "bgm_warn_missing_file",
+                    "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because the file is missing: %s",
+                    tostring(path)
+                )
             )
             return false
         end
@@ -323,7 +344,10 @@ local function try_restore_native_music()
 
     warn_once(
         "restore_failed",
-        "[Hit_Kill_Sounds] Could not restore the official music_zone state; restoration will be retried."
+        loc_bgm(
+            "bgm_warn_restore_failed",
+            "[Hit_Kill_Sounds] Could not restore the official music_zone state; restoration will be retried."
+        )
     )
     return false
 end
@@ -382,8 +406,11 @@ local function play_track(index)
         or type(SimpleAudio.stop_file) ~= "function" then
         block_playback(
             "simple_audio_missing",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because "
-                .. "SimpleAudio.play_file is unavailable; official music was left unchanged."
+            loc_bgm(
+                "bgm_warn_simple_audio_missing",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because "
+                    .. "SimpleAudio.play_file is unavailable; official music was left unchanged."
+            )
         )
         return false
     end
@@ -409,11 +436,21 @@ local function play_track(index)
                     return
                 end
 
+                -- 切状态过渡帧中不直接起播，交由 BGM.update 在 GameplayStateRun 就绪后安全续播。
+                if not is_gameplay_ui_ready() then
+                    retry_after_clock = bgm_clock + 0.25
+                    return
+                end
+
                 local next_index = choose_next_index()
                 if not next_index then
                     block_playback(
                         "no_bgm_files",
-                        "[Hit_Kill_Sounds] Custom Mourningstar BGM has no playable files; official music was restored."
+                        loc_bgm(
+                            "bgm_warn_no_playable_files",
+                            "[Hit_Kill_Sounds] Custom Mourningstar BGM has no playable files; "
+                                .. "official music was restored."
+                        )
                     )
                     return
                 end
@@ -426,48 +463,61 @@ local function play_track(index)
     if not ok or not valid_play_id(new_play_id) then
         -- Never leave native music suppressed while waiting for another attempt.
         try_restore_native_music()
+        -- SimpleAudio 异步初始化期间先走重试计数，避免过早将有效 UserAudio 曲目永久拉黑。
+        init_retry_count = init_retry_count + 1
+        if init_retry_count <= MAX_INIT_RETRIES then
+            retry_after_clock = bgm_clock + INIT_RETRY_INTERVAL
+            return false
+        end
         if custom_bgm then
             failed_tracks[index] = true
-            warn_once("custom_track_" .. index, "[Hit_Kill_Sounds] UserAudio BGM failed: " .. path)
+            init_retry_count = 0
+            warn_once(
+                "custom_track_" .. index,
+                loc_bgm("bgm_warn_custom_track_failed", "[Hit_Kill_Sounds] UserAudio BGM failed: %s", tostring(path))
+            )
             if choose_next_index() then
                 retry_after_clock = bgm_clock + INIT_RETRY_INTERVAL
                 return false
             end
             block_playback(
                 "custom_all_failed",
-                "[Hit_Kill_Sounds] All UserAudio BGM tracks failed; official music was left/restored."
+                loc_bgm(
+                    "bgm_warn_custom_all_failed",
+                    "[Hit_Kill_Sounds] All UserAudio BGM tracks failed; official music was left/restored."
+                )
             )
-            return false
-        end
-        init_retry_count = init_retry_count + 1
-        if init_retry_count <= MAX_INIT_RETRIES then
-            retry_after_clock = bgm_clock + INIT_RETRY_INTERVAL
             return false
         end
 
         block_playback(
             "play_failed",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM playback failed for "
-                .. tostring(current_file or path)
-                .. "; official music was left/restored."
+            loc_bgm(
+                "bgm_warn_play_failed",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM playback failed for %s; official music was left/restored.",
+                tostring(path)
+            )
         )
         return false
     end
 
     init_retry_count = 0
     retry_after_clock = 0
+    next_playing_poll_at = bgm_clock + PLAYING_POLL_INTERVAL
     play_id = new_play_id
     previous_index = current_index
     current_index = index
-    current_file = path
 
     if not apply_live_volume(new_play_id) then
         pcall(SimpleAudio.stop_file, new_play_id)
         play_id = nil
         block_playback(
             "live_volume_unavailable",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM was not started because its live volume "
-                .. "could not be applied safely."
+            loc_bgm(
+                "bgm_warn_live_volume_unavailable",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM was not started because its live volume "
+                    .. "could not be applied safely."
+            )
         )
         return false
     end
@@ -478,8 +528,11 @@ local function play_track(index)
         play_id = nil
         block_playback(
             "native_mute_failed",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM was not started because "
-                .. "the official hub music could not be safely muted."
+            loc_bgm(
+                "bgm_warn_native_mute_failed",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM was not started because "
+                    .. "the official hub music could not be safely muted."
+            )
         )
         return false
     end
@@ -500,7 +553,11 @@ local function install_music_state_hook()
     if not manager_class then
         warn_once(
             "wwise_manager_missing",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because WwiseGameSyncManager could not be loaded."
+            loc_bgm(
+                "bgm_warn_wwise_manager_missing",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because "
+                    .. "WwiseGameSyncManager could not be loaded."
+            )
         )
         return false
     end
@@ -519,8 +576,11 @@ local function install_music_state_hook()
     if not ok then
         warn_once(
             "wwise_manager_hook_failed",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because the "
-                .. "Wwise music_zone hook could not be installed."
+            loc_bgm(
+                "bgm_warn_wwise_hook_failed",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because the "
+                    .. "Wwise music_zone hook could not be installed."
+            )
         )
         return false
     end
@@ -559,7 +619,6 @@ local function stop_bgm(reset_track)
     if reset_track then
         current_index = nil
         previous_index = nil
-        current_file = nil
     end
 
     return restored
@@ -652,17 +711,38 @@ BGM.update = function(dt)
         if not apply_live_volume(play_id) then
             warn_once(
                 "live_volume_update_failed",
-                "[Hit_Kill_Sounds] Custom Mourningstar BGM volume could not be updated live; "
-                    .. "the current track was kept without restarting."
+                loc_bgm(
+                    "bgm_warn_live_volume_update_failed",
+                    "[Hit_Kill_Sounds] Custom Mourningstar BGM volume could not be updated live; "
+                        .. "the current track was kept without restarting."
+                )
             )
+        end
+    end
+
+    -- 周期性探活 SimpleAudio.is_file_playing，避免解码错误/设备重置不触发 on_finished 时大厅永久静音。
+    if play_id and bgm_clock >= next_playing_poll_at then
+        next_playing_poll_at = bgm_clock + PLAYING_POLL_INTERVAL
+        local SimpleAudio = get_simple_audio()
+        if SimpleAudio and type(SimpleAudio.is_file_playing) == "function" then
+            local ok_play, playing = pcall(SimpleAudio.is_file_playing, play_id)
+            if ok_play and playing == false then
+                play_id = nil
+                volume_update_pending = false
+                try_restore_native_music()
+                retry_after_clock = bgm_clock + INIT_RETRY_INTERVAL
+            end
         end
     end
 
     if not native_music_control_available() then
         block_playback(
             "native_control_unavailable",
-            "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because safe "
-                .. "native hub music control is unavailable; official music was left unchanged."
+            loc_bgm(
+                "bgm_warn_native_control_unavailable",
+                "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because safe "
+                    .. "native hub music control is unavailable; official music was left unchanged."
+            )
         )
         return
     end
@@ -689,8 +769,11 @@ BGM.update = function(dt)
         if not next_index then
             block_playback(
                 "no_bgm_files",
-                "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because no "
-                    .. "BGM files are configured; official music was left unchanged."
+                loc_bgm(
+                    "bgm_warn_no_bgm_files",
+                    "[Hit_Kill_Sounds] Custom Mourningstar BGM is disabled because no "
+                        .. "BGM files are configured; official music was left unchanged."
+                )
             )
             return
         end
@@ -710,8 +793,11 @@ BGM.on_setting_changed = function(setting_id)
                 if not apply_live_volume(play_id) then
                     warn_once(
                         "live_volume_update_failed",
-                        "[Hit_Kill_Sounds] Custom Mourningstar BGM volume could not be updated live; "
-                            .. "the current track was kept without restarting."
+                        loc_bgm(
+                            "bgm_warn_live_volume_update_failed",
+                            "[Hit_Kill_Sounds] Custom Mourningstar BGM volume could not be updated live; "
+                                .. "the current track was kept without restarting."
+                        )
                     )
                 end
             else
