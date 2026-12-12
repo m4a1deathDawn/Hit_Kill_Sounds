@@ -110,7 +110,12 @@ local function cf_icons_ready()
 end
 
 HudHitKillCF.init = function(self, parent, draw_layer, start_scale)
-    HudHitKillCF.super.init(self, parent, draw_layer, start_scale, {
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    local base_layer = tonumber(draw_layer) or 0
+    self._hks_base_draw_layer = base_layer
+    local effective_layer = is_preview_host and base_layer
+        or (HKS.resolve_hud_draw_layer and HKS.resolve_hud_draw_layer("HudHitKillCF", base_layer) or base_layer)
+    HudHitKillCF.super.init(self, parent, effective_layer, start_scale, {
         scenegraph_definition = scenegraph_definition,
         widget_definitions = widget_definitions,
     })

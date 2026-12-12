@@ -143,6 +143,42 @@ HKS.HitKillSoundsPlayer.host = host
 HKS.HitKillSoundsPlayer.legacy_available = legacy_available
 HKS.HitKillSoundsPlayer.start_player = ensure_player_started
 
+local consecutive_request_failures = 0
+local MAX_CONSECUTIVE_FAILURES = 3
+
+local function attach_request_promise(promise, is_probe, on_failed)
+    if type(promise) ~= "table" then
+        return false
+    end
+    if type(promise.is_rejected) == "function" and promise:is_rejected() then
+        consecutive_request_failures = consecutive_request_failures + 1
+        if is_probe or consecutive_request_failures >= MAX_CONSECUTIVE_FAILURES then
+            player_started = false
+        end
+        if type(on_failed) == "function" then
+            pcall(on_failed)
+        end
+        return false
+    end
+    if type(promise.next) == "function" then
+        promise:next(function()
+            consecutive_request_failures = 0
+        end)
+    end
+    if type(promise.catch) == "function" then
+        promise:catch(function()
+            consecutive_request_failures = consecutive_request_failures + 1
+            if is_probe or consecutive_request_failures >= MAX_CONSECUTIVE_FAILURES then
+                player_started = false
+            end
+            if type(on_failed) == "function" then
+                pcall(on_failed)
+            end
+        end)
+    end
+    return true
+end
+
 HKS.HitKillSoundsPlayer.check_player_running = function()
     if not ensure_player_started() then
         return false
@@ -152,8 +188,8 @@ HKS.HitKillSoundsPlayer.check_player_running = function()
         return false
     end
 
-    local ok = pcall(function()
-        Managers.backend:url_request(host, {
+    local ok, promise = pcall(function()
+        return Managers.backend:url_request(host, {
             method = "POST",
             body = {
                 method = "test",
@@ -161,7 +197,11 @@ HKS.HitKillSoundsPlayer.check_player_running = function()
         })
     end)
 
-    return ok
+    if not ok then
+        player_started = false
+        return false
+    end
+    return attach_request_promise(promise, true, nil)
 end
 
 -- 音效播放通道
@@ -180,7 +220,8 @@ HKS.HitKillSoundsPlayer.TRACKS = TRACKS
 HKS.HitKillSoundsPlayer.play_file = function(
     path,
     track_id,
-    volume
+    volume,
+    on_failed
 )
     track_id = track_id or TRACKS.HIT_NORMAL
 
@@ -202,14 +243,21 @@ HKS.HitKillSoundsPlayer.play_file = function(
         file_path = file_path
     }
 
-    local ok = pcall(function()
-        Managers.backend:url_request(host, {
+    local ok, promise = pcall(function()
+        return Managers.backend:url_request(host, {
             method = "POST",
             body = request_body
         })
     end)
 
-    return ok
+    if not ok then
+        consecutive_request_failures = consecutive_request_failures + 1
+        if consecutive_request_failures >= MAX_CONSECUTIVE_FAILURES then
+            player_started = false
+        end
+        return false
+    end
+    return attach_request_promise(promise, false, on_failed)
 end
 
 HKS.HitKillSoundsPlayer.stop_file = function(playing_trackid)
@@ -217,8 +265,8 @@ HKS.HitKillSoundsPlayer.stop_file = function(playing_trackid)
         return false
     end
 
-    local ok = pcall(function()
-        Managers.backend:url_request(host, {
+    local ok, promise = pcall(function()
+        return Managers.backend:url_request(host, {
             method = "POST",
             body = {
                 method = "stop_file",
@@ -227,7 +275,10 @@ HKS.HitKillSoundsPlayer.stop_file = function(playing_trackid)
         })
     end)
 
-    return ok
+    if not ok then
+        return false
+    end
+    return attach_request_promise(promise, false, nil)
 end
 
 return HKS.HitKillSoundsPlayer

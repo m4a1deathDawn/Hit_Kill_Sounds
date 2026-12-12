@@ -297,7 +297,12 @@ local function truncate_utf8(text, max_chars)
 end
 
 function HudHitKillScoreFeed:init(parent, draw_layer, start_scale)
-    HudHitKillScoreFeed.super.init(self, parent, draw_layer, start_scale, {
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    local base_layer = tonumber(draw_layer) or 0
+    self._hks_base_draw_layer = base_layer
+    local effective_layer = is_preview_host and base_layer
+        or (HKS.resolve_hud_draw_layer and HKS.resolve_hud_draw_layer("HudHitKillScoreFeed", base_layer) or base_layer)
+    HudHitKillScoreFeed.super.init(self, parent, effective_layer, start_scale, {
         scenegraph_definition = scenegraph_definition,
         widget_definitions = widget_definitions,
     })
@@ -306,6 +311,9 @@ function HudHitKillScoreFeed:init(parent, draw_layer, start_scale)
     self._was_visible = false
     self._size_cache = {}
     self._size_cache_count = 0
+    self._font_rev = -1
+    self._main_font_scale = 1
+    self._tally_font_scale = 1
 
     for index = 1, MAX_ENTRIES do
         hide_widget(self._widgets_by_name["score_feed_entry_" .. index])
@@ -314,11 +322,57 @@ function HudHitKillScoreFeed:init(parent, draw_layer, start_scale)
     hide_widget(self._widgets_by_name.score_feed_tally)
 end
 
+function HudHitKillScoreFeed:_sync_fonts()
+    local fb = HKS.HitKillSoundsFontBackend
+    if not fb or not fb.resolve_font then
+        return
+    end
+    local rev = fb.get_revision and fb.get_revision() or 0
+    if self._font_rev == rev then
+        return
+    end
+    self._font_rev = rev
+
+    local main_font, main_prof = fb.resolve_font("bf4", "main")
+    local tally_font, tally_prof = fb.resolve_font("bf4", "tally")
+    local main_spacing = main_prof and main_prof.character_spacing or 0
+    local tally_spacing = tally_prof and tally_prof.character_spacing or 0
+    self._main_font_scale = main_prof and main_prof.size_scale or 1
+    self._tally_font_scale = tally_prof and tally_prof.size_scale or 1
+
+    for index = 1, MAX_ENTRIES do
+        local w = self._widgets_by_name["score_feed_entry_" .. index]
+        if w and w.style then
+            for _, key in ipairs({"prefix", "victim", "score"}) do
+                local st = w.style[key]
+                if st then
+                    st.font_type = main_font
+                    st.character_spacing = main_spacing
+                end
+            end
+        end
+    end
+    local tw = self._widgets_by_name.score_feed_tally
+    if tw and tw.style then
+        for _, key in ipairs({"tally", "tally_glow"}) do
+            local st = tw.style[key]
+            if st then
+                st.font_type = tally_font
+                st.character_spacing = tally_spacing
+            end
+        end
+    end
+    self._size_cache = {}
+    self._size_cache_count = 0
+end
+
 function HudHitKillScoreFeed:_measure_width(ui_renderer, text, style, font_size, max_width, line_height)
     if not text or text == "" then
         return 0
     end
-    local cache_key = tostring(font_size) .. "|" .. text
+    local cache_key = tostring(style.font_type or "") .. "|"
+        .. tostring(style.character_spacing or 0) .. "|"
+        .. tostring(font_size) .. "|" .. text
     local cached = self._size_cache[cache_key]
     if cached then
         return cached
@@ -377,7 +431,7 @@ function HudHitKillScoreFeed:_update_entry_widget(widget, entry, base_x, base_y,
     local is_kill_main = entry.is_kill_main == true and not is_bonus
 
     local row_scale = is_bonus and BONUS_FONT_SCALE or (is_kill_main and KILL_MAIN_FONT_SCALE or 1)
-    local row_font_size = math.max(10, math.floor(font_size * row_scale + 0.5))
+    local row_font_size = math.max(10, math.floor(font_size * row_scale * (self._main_font_scale or 1) + 0.5))
 
     local prefix_style = widget.style.prefix
     local victim_style = widget.style.victim
@@ -534,7 +588,10 @@ function HudHitKillScoreFeed:_update_tally_widget(
 
     local tally_style = widget.style.tally
     local glow_style = widget.style.tally_glow
-    local tally_font_size = math.max(12, math.floor(font_size * TALLY_FONT_SCALE * tally.scale_multiplier + 0.5))
+    local tally_font_size = math.max(
+        12,
+        math.floor(font_size * TALLY_FONT_SCALE * tally.scale_multiplier * (self._tally_font_scale or 1) + 0.5)
+    )
     local tally_text = format_score(tally.displayed_total_score)
 
     tally_style.font_size = tally_font_size
@@ -597,6 +654,8 @@ function HudHitKillScoreFeed:update(dt, t, ui_renderer, render_settings, input_s
 
         return
     end
+
+    self:_sync_fonts()
 
     local scale = get_text_scale()
     local font_size = math.floor(BASE_FONT_SIZE * scale)

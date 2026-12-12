@@ -274,6 +274,14 @@ local attribution_state = {
     observed_unit_damage = {},
     observed_unit_damage_count = 0,
     last_damage_prune_t = 0,
+    servo_skull_burn_targets = {},
+    servo_skull_burn_count = 0,
+    last_burn_prune_t = 0,
+    last_dispatched_hm_handled = false,
+    processing_hm_handled = false,
+    cf_icons_loading = false,
+    cf_icons_complete = false,
+    cf_icons_next_retry_at = 0,
 }
 
 local function clear_attribution_state()
@@ -285,6 +293,14 @@ local function clear_attribution_state()
     end
     attribution_state.observed_unit_damage_count = 0
     attribution_state.last_damage_prune_t = 0
+    local burn_targets = attribution_state.servo_skull_burn_targets
+    for unit in pairs(burn_targets) do
+        burn_targets[unit] = nil
+    end
+    attribution_state.servo_skull_burn_count = 0
+    attribution_state.last_burn_prune_t = 0
+    attribution_state.last_dispatched_hm_handled = false
+    attribution_state.processing_hm_handled = false
 end
 
 local ability_display_name_cache = nil
@@ -663,6 +679,9 @@ local function _preload_cf_icons_legacy()
             promise:next(function(data)
                 if data and data.is_ok ~= false and data.texture then
                     cf_icon_tex[idx] = data.texture
+                    if HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.track_legacy_url then
+                        HKS.HitKillSoundsAssetsBackend.track_legacy_url("cf_legacy:" .. idx, url, cf_icon_tex)
+                    end
                     CF_KILL_ICONS_MAX = math.max(CF_KILL_ICONS_MAX, idx)
                 else
                     _safe_unload_legacy_texture(url)
@@ -683,6 +702,9 @@ local function _preload_cf_icons_legacy()
         hs_promise:next(function(data)
             if data and data.is_ok ~= false and data.texture then
                 cf_icon_tex["headshot_gold"] = data.texture
+                if HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.track_legacy_url then
+                    HKS.HitKillSoundsAssetsBackend.track_legacy_url("cf_legacy:headshot_gold", hs_url, cf_icon_tex)
+                end
             else
                 _safe_unload_legacy_texture(hs_url)
             end
@@ -695,20 +717,6 @@ local function _preload_cf_icons_legacy()
     end
 end
 
-local function _preload_cf_icons()
-    if HKS.HitKillSoundsAssetsBackend then
-        HKS.HitKillSoundsAssetsBackend.load_cf_icons(cf_icon_tex, function(max_loaded)
-            CF_KILL_ICONS_MAX = math.max(CF_KILL_ICONS_MAX, max_loaded)
-        end, _preload_cf_icons_legacy)
-    else
-        _preload_cf_icons_legacy()
-    end
-end
-
-local valorant_icon_tex = {}
-local valorant_icons_load_started = false
-local valorant_icons_next_retry_at = 0
-
 local function _valorant_retry_now()
     if Managers and Managers.time and Managers.time.time then
         local ok, t = pcall(Managers.time.time, Managers.time, "main")
@@ -718,6 +726,40 @@ local function _valorant_retry_now()
     end
     return 0
 end
+
+local function _preload_cf_icons()
+    if attribution_state.cf_icons_complete or attribution_state.cf_icons_loading then
+        return
+    end
+    local now = _valorant_retry_now()
+    if now > 0 and now < attribution_state.cf_icons_next_retry_at then
+        return
+    end
+    attribution_state.cf_icons_loading = true
+    if HKS.HitKillSoundsAssetsBackend then
+        HKS.HitKillSoundsAssetsBackend.load_cf_icons(cf_icon_tex, function(max_loaded)
+            CF_KILL_ICONS_MAX = math.max(CF_KILL_ICONS_MAX, max_loaded)
+        end, function()
+            attribution_state.cf_icons_loading = false
+            _preload_cf_icons_legacy()
+        end, function(all_ok)
+            attribution_state.cf_icons_loading = false
+            if all_ok then
+                attribution_state.cf_icons_complete = true
+                attribution_state.cf_icons_next_retry_at = 0
+            else
+                attribution_state.cf_icons_next_retry_at = _valorant_retry_now() + 5.0
+            end
+        end)
+    else
+        attribution_state.cf_icons_loading = false
+        _preload_cf_icons_legacy()
+    end
+end
+
+local valorant_icon_tex = {}
+local valorant_icons_load_started = false
+local valorant_icons_next_retry_at = 0
 
 local function _valorant_icons_ready()
     local keys = HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.VALORANT_TEXTURE_KEYS
@@ -771,6 +813,9 @@ local function _preload_valorant_icons_legacy()
             promise:next(function(data)
                 if data and data.is_ok ~= false and data.texture then
                     valorant_icon_tex[texture_key] = data.texture
+                    if HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.track_legacy_url then
+                        HKS.HitKillSoundsAssetsBackend.track_legacy_url("valorant_legacy:" .. texture_key, url, valorant_icon_tex)
+                    end
                 else
                     _safe_unload_legacy_texture(url)
                 end
@@ -950,11 +995,32 @@ local function _cf_on_icon_kill(is_headshot, icon_streak_count, now)
         return
     end
 
+    if not attribution_state.cf_icons_complete then
+        _preload_cf_icons()
+    end
+
     if icon_streak_count == 1 and is_headshot and cf_icon_tex["headshot_gold"] then
         cf_icon_state.current_icon = cf_icon_tex["headshot_gold"]
     else
-        local icon_idx = math.min(icon_streak_count, CF_KILL_ICONS_MAX)
-        cf_icon_state.current_icon = cf_icon_tex[icon_idx]
+        local icon_idx = math.max(1, math.min(icon_streak_count, CF_KILL_ICONS_MAX))
+        local resolved_icon = cf_icon_tex[icon_idx]
+        if not resolved_icon then
+            for k = icon_idx - 1, 1, -1 do
+                if cf_icon_tex[k] then
+                    resolved_icon = cf_icon_tex[k]
+                    break
+                end
+            end
+        end
+        if not resolved_icon then
+            for k = icon_idx + 1, CF_KILL_ICONS_MAX do
+                if cf_icon_tex[k] then
+                    resolved_icon = cf_icon_tex[k]
+                    break
+                end
+            end
+        end
+        cf_icon_state.current_icon = resolved_icon or cf_icon_tex["headshot_gold"]
     end
 
     cf_icon_state.inherited_streak_count = icon_streak_count
@@ -2618,22 +2684,22 @@ local function dispatch_custom_hitmarker(
 )
     local hm_manager = HKS.HitKillHitmarkerManager
     if not hm_manager or not hm_manager.push_hit then
-        return
+        return false
     end
     if not HKS:get("hitmarker_enabled") then
-        return
+        return false
     end
     if breed_or_nil and Breed.is_player(breed_or_nil) then
-        return
+        return false
     end
     if is_scripted_death_finished(attacked_unit, breed_or_nil) then
-        return
+        return false
     end
 
     local results = AttackSettings.attack_results
     local efficiencies = AttackSettings.damage_efficiencies
     if not hit_world_position and attack_result ~= results.died then
-        return
+        return false
     end
 
     local numeric_damage = tonumber(damage) or 0
@@ -2641,9 +2707,6 @@ local function dispatch_custom_hitmarker(
     local is_weakspot = hit_weakspot == true
 
     if attack_result == results.died then
-        if numeric_damage <= 0 then
-            return
-        end
         local tags = breed_or_nil and breed_or_nil.tags or nil
         local is_boss = is_boss_target(breed_or_nil)
         local is_special = breed_or_nil ~= nil and (breed_or_nil.special == true or (tags and tags.special == true))
@@ -2667,41 +2730,119 @@ local function dispatch_custom_hitmarker(
 
         local shape = is_weakspot and "kill_headshot" or "kill_normal"
         local impact_weight = compute_hitmarker_impact_weight(attacked_unit, numeric_damage, true)
-        hm_manager.push_hit(shape, color_key, priority, is_boss, true, impact_weight)
-        return
+        return hm_manager.push_hit(shape, color_key, priority, is_boss, true, impact_weight) == true
     end
 
     local shape = is_weakspot and "weakspot" or "normal"
     if attack_result == results.blocked or attack_result == results.shield_blocked then
-        hm_manager.push_hit(shape, "hit_armor_blocked", 1, false, false, 1.0)
-        return
+        return hm_manager.push_hit(shape, "hit_armor_blocked", 1, false, false, 1.0) == true
     end
 
     if attack_result ~= results.damaged
         and attack_result ~= results.shield_absorbed
-        and attack_result ~= results.toughness_absorbed then
-        return
+        and attack_result ~= results.toughness_absorbed
+        and attack_result ~= results.toughness_absorbed_melee
+        and attack_result ~= results.toughness_broken
+        and attack_result ~= results.golden_health_damaged
+        and attack_result ~= results.golden_health_broken then
+        return false
     end
 
     if not did_damage or damage_efficiency == efficiencies.negated then
-        hm_manager.push_hit(shape, "hit_armor_blocked", 1, false, false, 1.0)
-        return
+        return hm_manager.push_hit(shape, "hit_armor_blocked", 1, false, false, 1.0) == true
     end
 
     local impact_weight = compute_hitmarker_impact_weight(attacked_unit, numeric_damage, false)
     if is_critical_strike == true then
-        hm_manager.push_hit(shape, "hit_crit", 5, false, false, impact_weight)
+        return hm_manager.push_hit(shape, "hit_crit", 5, false, false, impact_weight) == true
     elseif is_weakspot then
-        hm_manager.push_hit(shape, "hit_weakspot", 4, false, false, impact_weight)
+        return hm_manager.push_hit(shape, "hit_weakspot", 4, false, false, impact_weight) == true
     elseif damage_efficiency == efficiencies.reduced then
-        hm_manager.push_hit(shape, "hit_armor_reduced", 2, false, false, impact_weight)
+        return hm_manager.push_hit(shape, "hit_armor_reduced", 2, false, false, impact_weight) == true
     else
-        hm_manager.push_hit(shape, "hit_normal", 3, false, false, impact_weight)
+        return hm_manager.push_hit(shape, "hit_normal", 3, false, false, impact_weight) == true
     end
+end
+
+local function update_servo_skull_burn_tracking(attacked_unit, damage_profile_name, attack_result, now)
+    local burn_targets = attribution_state.servo_skull_burn_targets
+    if not attacked_unit then
+        return false
+    end
+
+    if attribution_state.servo_skull_burn_count >= 256
+        or (attribution_state.servo_skull_burn_count > 0 and (now - attribution_state.last_burn_prune_t) >= 2.0) then
+        attribution_state.last_burn_prune_t = now
+        local remaining = 0
+        for unit, ts in pairs(burn_targets) do
+            local alive = Unit and Unit.alive and Unit.alive(unit)
+            if not alive or (now - ts) > 5.5 then
+                burn_targets[unit] = nil
+            else
+                remaining = remaining + 1
+            end
+        end
+        attribution_state.servo_skull_burn_count = remaining
+    end
+
+    local is_died = attack_result == AttackSettings.attack_results.died
+
+    if damage_profile_name == SERVO_SKULL_FLAMER_DIRECT_DAMAGE_PROFILE then
+        if is_died then
+            if burn_targets[attacked_unit] ~= nil then
+                burn_targets[attacked_unit] = nil
+                attribution_state.servo_skull_burn_count = math.max(0, attribution_state.servo_skull_burn_count - 1)
+            end
+        else
+            if burn_targets[attacked_unit] == nil then
+                attribution_state.servo_skull_burn_count = attribution_state.servo_skull_burn_count + 1
+            end
+            burn_targets[attacked_unit] = now
+        end
+        return false
+    end
+
+    if damage_profile_name == "burning" then
+        local last_t = burn_targets[attacked_unit]
+        if last_t ~= nil then
+            if (now - last_t) <= 5.5 then
+                if is_died then
+                    burn_targets[attacked_unit] = nil
+                    attribution_state.servo_skull_burn_count = math.max(0, attribution_state.servo_skull_burn_count - 1)
+                else
+                    burn_targets[attacked_unit] = now
+                end
+                return true
+            else
+                burn_targets[attacked_unit] = nil
+                attribution_state.servo_skull_burn_count = math.max(0, attribution_state.servo_skull_burn_count - 1)
+            end
+        end
+        return false
+    end
+
+    -- 玩家自身火焰武器/火焰手雷直击同一目标时，清除颅骨火焰归属，避免误判玩家燃烧为同伴。
+    if type(damage_profile_name) == "string" and (
+        string.find(damage_profile_name, "flamer", 1, true)
+        or string.find(damage_profile_name, "fire_grenade", 1, true)
+        or damage_profile_name == "zealot_fire_grenade"
+    ) then
+        if burn_targets[attacked_unit] ~= nil then
+            burn_targets[attacked_unit] = nil
+            attribution_state.servo_skull_burn_count = math.max(0, attribution_state.servo_skull_burn_count - 1)
+        end
+    elseif is_died and burn_targets[attacked_unit] ~= nil then
+        burn_targets[attacked_unit] = nil
+        attribution_state.servo_skull_burn_count = math.max(0, attribution_state.servo_skull_burn_count - 1)
+    end
+
+    return false
 end
 
 -- 处理攻击结果的内部函数
 local function handle_attack_result(damage_profile, attacked_unit, attacking_unit, _attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike)
+    attribution_state.last_dispatched_hm_handled = false
+
     -- 总开关关闭或独立设置 UI 预览打开时静默，避免实战事件写入预览态或与视觉状态失步
     if not HKS:get("enabled") then
         return
@@ -2728,14 +2869,15 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
     end
 
     local damage_profile_name = damage_profile and damage_profile.name
+    local now_main = (Managers and Managers.time and Managers.time:time("main")) or 0
     record_local_attribution_activity(
         damage_profile_name,
         attacking_unit,
-        (Managers and Managers.time and Managers.time:time("main")) or 0
+        now_main
     )
 
     -- 自定义击中反馈必须在 numeric_damage <= 0 早退之前分流，以完整支持 0 伤害格挡/免疫护甲与推搡。
-    dispatch_custom_hitmarker(
+    local hm_handled = dispatch_custom_hitmarker(
         attacked_unit,
         breed_or_nil,
         hit_world_position,
@@ -2745,10 +2887,21 @@ local function handle_attack_result(damage_profile, attacked_unit, attacking_uni
         damage_efficiency,
         is_critical_strike
     )
+    attribution_state.last_dispatched_hm_handled = hm_handled == true
+    -- 仅当本次攻击满足原版 HudElementCrosshair 写入 _hit_report_array 的条件时更新接管状态，
+    -- 防止无 hit_world_position 的高频 DoT 报告误覆写上一份已接管的命中，造成原生/自定义双层重影。
+    if (hit_world_position ~= nil or attack_result == AttackSettings.attack_results.died)
+        and HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.set_last_report_handled then
+        HKS.HitKillHitmarkerManager.set_last_report_handled(hm_handled, attack_result)
+    end
 
-    -- §11.B 同伴攻击判定（保留 Adamant 狗，并精确识别 Servo skull 直接伤害）
+    -- §11.B 同伴攻击判定（保留 Adamant 狗，精确识别 Servo skull 直接伤害及其后续燃烧 DoT）
+    local is_servo_skull_burn = update_servo_skull_burn_tracking(
+        attacked_unit, damage_profile_name, attack_result, now_main
+    )
     local is_companion_attack = (attack_type and COMPANION_ATTACK_TYPES[attack_type] == true) or
-        (damage_profile_name and COMPANION_DAMAGE_PROFILES[damage_profile_name] == true)
+        (damage_profile_name and COMPANION_DAMAGE_PROFILES[damage_profile_name] == true) or
+        is_servo_skull_burn
 
     -- Push/stagger and other non-damaging reports can still use a valid hit
     -- result.  They must not produce a Mod hit sound; only positive damage is
@@ -3061,9 +3214,44 @@ HKS.HitKillSoundsEvents.init_damage_hooks = function()
 
     damage_hooks_initialized = true
 
+    local ar = AttackSettings.attack_results
+    local crosshair_report_priority = {
+        is_critical_strike = 3,
+        weakspot = 2,
+        [ar.died] = 1,
+        [ar.damaged] = 4,
+        [ar.blocked] = 5,
+        [ar.shield_blocked] = 6,
+        [ar.dodged] = 7,
+        [ar.toughness_absorbed] = 7,
+        [ar.toughness_absorbed_melee] = 7,
+        [ar.toughness_broken] = 7,
+        [ar.knock_down] = 7,
+        [ar.friendly_fire] = 7,
+    }
+
     HKS:hook(CLASS.AttackReportManager, "add_attack_result", function(func, self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike, ...)
+        local ring_buf = self._ring_buffer
+        local write_idx = self._write_index
+        local slot = ring_buf and write_idx and ring_buf[write_idx]
         func(self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike, ...)
         handle_attack_result(damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike)
+        if slot then
+            slot._hks_hm_handled = attribution_state.last_dispatched_hm_handled == true
+        end
+    end)
+
+    HKS:hook(CLASS.AttackReportManager, "_process_attack_result", function(func, self, buffer_data)
+        local prev = attribution_state.processing_hm_handled
+        attribution_state.processing_hm_handled = (buffer_data and buffer_data._hks_hm_handled == true) or false
+        if buffer_data then
+            buffer_data._hks_hm_handled = nil
+        end
+        local ok_proc, err_proc = pcall(func, self, buffer_data)
+        attribution_state.processing_hm_handled = prev
+        if not ok_proc then
+            error(err_proc)
+        end
     end)
 
     -- 记录本地玩家投掷化学手雷的时机，处理初始爆炸未命中敌人仅靠毒雾殉爆的场景。
@@ -3082,11 +3270,35 @@ HKS.HitKillSoundsEvents.init_damage_hooks = function()
         end
     end)
 
-    -- 自定义击中反馈就绪后接管原生命中指示器；未开启或异步加载未就绪时自动透传原版。
+    -- 与原生 HudElementCrosshair.event_crosshair_hit_report 保持一致的优先级判定，
+    -- 仅当原生准星实际采纳了本次报告时，才把该报告的自定义接管标记绑定到当前实例。
+    HKS:hook(CLASS.HudElementCrosshair, "event_crosshair_hit_report", function(func, self, hit_weakspot, attack_result, did_damage, hit_world_position, damage_efficiency, is_critical_strike)
+        local arr = self._hit_report_array
+        local eff_did_damage = did_damage or damage_efficiency == "push"
+        local new_res = (attack_result == ar.damaged and hit_weakspot and "weakspot")
+            or (attack_result == ar.damaged and is_critical_strike and "is_critical_strike")
+            or attack_result
+        local new_prio = crosshair_report_priority[new_res] or math.huge
+        local last_prio = arr and arr[8]
+        local last_did_damage = arr and arr[4]
+        local will_accept = not last_prio
+            or not (last_prio < new_prio or (last_prio == new_prio and last_did_damage and not eff_did_damage))
+
+        func(self, hit_weakspot, attack_result, did_damage, hit_world_position, damage_efficiency, is_critical_strike)
+
+        if will_accept and self._hit_report_array and self._hit_report_array[1] ~= nil then
+            self._hks_report_handled = attribution_state.processing_hm_handled == true
+        end
+    end)
+
+    -- 自定义击中反馈就绪且确实接管了原生准星当前持有的具体报告时才抑制原生命中指示器；
+    -- 未接管（如友伤/玩家目标/贴图未就绪）自动透传原版。
     HKS:hook(CLASS.HudElementCrosshair, "hit_indicator", function(func, self)
         local hm_manager = HKS.HitKillHitmarkerManager
         if hm_manager and hm_manager.is_ready_for_override and hm_manager.is_ready_for_override() then
-            return nil, nil, nil
+            if self._hks_report_handled == true then
+                return nil, nil, nil
+            end
         end
 
         return func(self)
@@ -3452,6 +3664,7 @@ HKS.HitKillSoundsEvents.rebuild_silenced_patterns = rebuild_silenced_patterns
 HKS.HitKillSoundsEvents.clear_attribution_state = clear_attribution_state
 HKS.HitKillSoundsEvents._preload_cf_icons = _preload_cf_icons  -- 暴露给 HudHitKillCF.init 调用（修复时序问题）
 HKS.HitKillSoundsEvents._preload_valorant_icons = _preload_valorant_icons
+HKS.HitKillSoundsEvents.are_valorant_icons_ready = _valorant_icons_ready
 -- 兼容旧调用方：reset_cf_state 现在只清理图标显示状态，不触碰任何计数器。
 HKS.HitKillSoundsEvents.reset_cf_state = clear_cf_icon_state
 HKS.HitKillSoundsEvents.clear_cf_icon_state = clear_cf_icon_state

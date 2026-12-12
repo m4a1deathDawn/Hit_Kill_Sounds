@@ -205,7 +205,9 @@ local function start_next_kill()
     local entry = table.remove(BF5Text._kill_queue, 1)
     entry.age = 0
     BF5Text._current_kill = entry
-    add_points(entry.base_score)
+    if not entry.points_credited then
+        add_points(entry.base_score)
+    end
     return true
 end
 
@@ -233,7 +235,7 @@ local function spawn_next_bonus()
         return false
     end
     local bonus = table.remove(BF5Text._bonus_queue, 1)
-    insert_bonus_line(bonus, false)
+    insert_bonus_line(bonus, bonus.points_credited == true)
     BF5Text._bonus_cooldown = BONUS_STAGGER_INTERVAL
     return true
 end
@@ -335,28 +337,35 @@ BF5Text.add_kill = function(ctx, now)
     local priority = tonumber(ctx.priority) or (ctx.is_boss and 5 or (ctx.is_headshot and 2 or 1))
     local line_text = build_kill_line_text(ctx.victim_name, ctx.weapon_name, base_score)
 
+    -- 接受击杀与奖励事件时立即计入累计总分，确保视觉动画队列饱和淘汰时仍不丢分。
+    add_points(base_score)
     push_kill_bounded({
         text = line_text,
         base_score = base_score,
         priority = priority,
         age = 0,
+        points_credited = true,
     })
 
     if ctx.is_headshot == true then
         local hs_label = localize_safe("bf5_headshot_bonus", "HEADSHOT")
+        add_points(50)
         push_bonus_bounded({
             label = hs_label,
             points = 50,
             text = hs_label .. " +50",
+            points_credited = true,
         })
     end
 
     local combo_label, combo_points = resolve_combo_bonus(BF5Text._combo)
     if combo_label and combo_points then
+        add_points(combo_points)
         push_bonus_bounded({
             label = combo_label,
             points = combo_points,
             text = combo_label .. " +" .. tostring(combo_points),
+            points_credited = true,
         })
     end
 

@@ -171,7 +171,12 @@ local function atlas_frame(elapsed, start_time, interval)
 end
 
 HudHitKillValorant.init = function(self, parent, draw_layer, start_scale)
-    HudHitKillValorant.super.init(self, parent, draw_layer, start_scale, {
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    local base_layer = tonumber(draw_layer) or 0
+    self._hks_base_draw_layer = base_layer
+    local effective_layer = is_preview_host and base_layer
+        or (HKS.resolve_hud_draw_layer and HKS.resolve_hud_draw_layer("HudHitKillValorant", base_layer) or base_layer)
+    HudHitKillValorant.super.init(self, parent, effective_layer, start_scale, {
         scenegraph_definition = scenegraph_definition,
         widget_definitions = widget_definitions,
     })
@@ -224,8 +229,12 @@ HudHitKillValorant.update = function(self, dt, t, ui_renderer, render_settings, 
     end
 
     local tex = HKS.HitKillSoundsValorantIconTex or {}
-    if not tex.base_frame and HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents._preload_valorant_icons then
-        HKS.HitKillSoundsEvents._preload_valorant_icons()
+    local events = HKS.HitKillSoundsEvents
+    if events and events._preload_valorant_icons then
+        local ready = events.are_valorant_icons_ready and events.are_valorant_icons_ready() or (tex.base_frame ~= nil)
+        if not ready then
+            events._preload_valorant_icons()
+        end
     end
     local streak = math.max(1, math.min(VALORANT_DISPLAY_MAX, tonumber(state.streak_count) or 1))
     local event_time = tonumber(state.last_event_time) or now

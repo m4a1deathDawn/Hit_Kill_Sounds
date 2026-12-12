@@ -879,6 +879,9 @@ local function preload_textures_legacy()
             promise:next(function(data)
                 if data and data.is_ok ~= false and data.texture then
                     _textures[texture_key] = data.texture
+                    if HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.track_legacy_url then
+                        HKS.HitKillSoundsAssetsBackend.track_legacy_url("bf5_legacy:" .. texture_key, target_url, _textures)
+                    end
                     if texture_key == "circle_thin" or texture_key == "circle_bold" then
                         _textures.circle = _textures.circle_thin or _textures.circle_bold
                     end
@@ -1080,7 +1083,12 @@ end
 local HudHitKillICON = class("HudHitKillICON", "HudElementBase")
 
 HudHitKillICON.init = function(self, parent, draw_layer, start_scale)
-    HudHitKillICON.super.init(self, parent, draw_layer, start_scale, {
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    local base_layer = tonumber(draw_layer) or 0
+    self._hks_base_draw_layer = base_layer
+    local effective_layer = is_preview_host and base_layer
+        or (HKS.resolve_hud_draw_layer and HKS.resolve_hud_draw_layer("HudHitKillICON", base_layer) or base_layer)
+    HudHitKillICON.super.init(self, parent, effective_layer, start_scale, {
         scenegraph_definition = scenegraph_definition,
         widget_definitions = widget_definitions,
     })
@@ -1559,6 +1567,10 @@ local function set_text_widget_state(widget, root, text, alpha, r, g, b, font_si
         style.size[2] = box_h
         changed = true
     end
+    if root.size and (root.size[2] or 0) < box_h then
+        root.size[2] = box_h
+        changed = true
+    end
     local color = style.text_color
     color[1] = clamped_alpha
     color[2] = r
@@ -1601,9 +1613,44 @@ local function update_bf5_text(self, step_dt, now, y_pos, settings)
     local icon_center_y = y_pos + ICON_ROOT_SIZE * 0.5
     local icon_bottom_y = icon_center_y + ICON_SIZE * settings.size_scale * 0.5 * 1.12
 
-    local kill_font = math.max(10, math.floor(BF5_KILL_BASE_FONT * text_scale + 0.5))
-    local total_font = math.max(18, math.floor(BF5_TOTAL_BASE_FONT * text_scale + 0.5))
-    local bonus_font = math.max(9, math.floor(BF5_BONUS_BASE_FONT * text_scale + 0.5))
+    local bf5_main_scale = self._bf5_font_main_scale or 1
+    local bf5_total_scale = self._bf5_font_total_scale or 1
+    local fb = HKS.HitKillSoundsFontBackend
+    if fb and fb.resolve_font then
+        local rev = fb.get_revision and fb.get_revision() or 0
+        if self._bf5_font_rev ~= rev then
+            self._bf5_font_rev = rev
+            local main_font, main_prof = fb.resolve_font("bf5", "main")
+            local total_font_type, total_prof = fb.resolve_font("bf5", "total")
+            bf5_main_scale = main_prof and main_prof.size_scale or 1
+            bf5_total_scale = total_prof and total_prof.size_scale or 1
+            self._bf5_font_main_scale = bf5_main_scale
+            self._bf5_font_total_scale = bf5_total_scale
+            local main_spacing = main_prof and main_prof.character_spacing or 0
+            local total_spacing = total_prof and total_prof.character_spacing or 0
+            local w_kill = self._widgets_by_name.bf5_text_kill
+            if w_kill and w_kill.style and w_kill.style.text then
+                w_kill.style.text.font_type = main_font
+                w_kill.style.text.character_spacing = main_spacing
+            end
+            local w_total = self._widgets_by_name.bf5_text_total
+            if w_total and w_total.style and w_total.style.text then
+                w_total.style.text.font_type = total_font_type
+                w_total.style.text.character_spacing = total_spacing
+            end
+            for i = 1, MAX_BF5_BONUS_LINES do
+                local wb = self._widgets_by_name["bf5_text_bonus_" .. i]
+                if wb and wb.style and wb.style.text then
+                    wb.style.text.font_type = main_font
+                    wb.style.text.character_spacing = main_spacing
+                end
+            end
+        end
+    end
+
+    local kill_font = math.max(10, math.floor(BF5_KILL_BASE_FONT * text_scale * bf5_main_scale + 0.5))
+    local total_font = math.max(18, math.floor(BF5_TOTAL_BASE_FONT * text_scale * bf5_total_scale + 0.5))
+    local bonus_font = math.max(9, math.floor(BF5_BONUS_BASE_FONT * text_scale * bf5_main_scale + 0.5))
 
     local kill_h = math.ceil(kill_font * 1.28)
     local total_h = math.ceil(total_font * 1.16)
@@ -1727,9 +1774,21 @@ HudHitKillICON.update = function(self, dt, t, ui_renderer, render_settings, inpu
         scenegraph_dirty = true
     end
 
-    if manager._pending_count == 0 and manager._last_kill_time and not manager._fade_wave_active
-        and now - manager._last_kill_time >= settings.duration then
-        -- 若因隐藏暂停导致严重超时，直接清场，避免切回存活画面时突然重播退场波。
+    local has_primary_slot = false
+    for i = 1, MAX_SLOTS do
+        if manager._slots[i].active then
+            has_primary_slot = true
+            break
+        end
+    end
+
+    if not has_primary_slot and manager._pending_count == 0 then
+        manager._fade_wave_active = false
+        manager._natural_fade_start = nil
+        manager._last_kill_time = nil
+    elseif has_primary_slot and manager._pending_count == 0 and manager._last_kill_time
+        and not manager._fade_wave_active and now - manager._last_kill_time >= settings.duration then
+        -- 若因隐藏暂停导致主图标槽位严重超时，直接清场，避免切回存活画面时突然重播退场波。
         if now - manager._last_kill_time >= settings.duration + NATURAL_FADE_DURATION + 0.5 then
             manager.clear()
             if HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear then
@@ -1800,6 +1859,9 @@ HudHitKillICON.update = function(self, dt, t, ui_renderer, render_settings, inpu
         if not any_primary then
             manager._fade_wave_active = false
             manager._natural_fade_start = nil
+            if manager._pending_count == 0 then
+                manager._last_kill_time = nil
+            end
         end
     end
 

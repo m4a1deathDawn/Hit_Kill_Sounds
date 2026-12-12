@@ -9,6 +9,9 @@ local function close_settings_view_if_open()
     if Managers and Managers.ui and Managers.ui.view_active and Managers.ui:view_active(SETTINGS_VIEW_NAME) then
         Managers.ui:close_view(SETTINGS_VIEW_NAME)
     end
+    if HKS.HitKillSoundsSettingsPreview and HKS.HitKillSoundsSettingsPreview.stop then
+        HKS.HitKillSoundsSettingsPreview.stop(nil)
+    end
 end
 
 local function toggle_settings_view()
@@ -121,6 +124,7 @@ end
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_player")
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_audio_backend")
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_assets_backend")
+HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_font_backend")
 
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_killstreak")
 
@@ -246,6 +250,51 @@ local hud_elements = {
     },
 }
 
+local HUD_DRAW_LAYER_MODES = {
+    default = {base = 0, hitmarker = 355},
+    above_hud = {base = 380, hitmarker = 386},
+    above_overlays = {base = 520, hitmarker = 526},
+    topmost = {base = 960, hitmarker = 966},
+}
+
+local HUD_ELEMENT_LAYER_OFFSETS = {
+    HudHitKillICON = 0,
+    HudHitKillBF1 = 1,
+    HudHitKillCF = 2,
+    HudHitKillValorant = 3,
+    HudHitKillScoreFeed = 4,
+}
+
+HKS.resolve_hud_draw_layer = function(class_name, base_layer)
+    local mode_key = HKS and HKS.get and HKS:get("hud_draw_layer") or "default"
+    local spec = HUD_DRAW_LAYER_MODES[mode_key] or HUD_DRAW_LAYER_MODES.default
+    local fallback = tonumber(base_layer) or 0
+    if class_name == "HudHitKillHitmarker" then
+        return math.max(fallback, spec.hitmarker)
+    end
+    if spec.base <= 0 then
+        return fallback
+    end
+    return math.max(fallback, spec.base + (HUD_ELEMENT_LAYER_OFFSETS[class_name] or 0))
+end
+
+HKS.apply_live_hud_draw_layers = function()
+    local ui = Managers and Managers.ui
+    if not ui or type(ui.get_hud) ~= "function" then
+        return
+    end
+    local ok, hud = pcall(ui.get_hud, ui)
+    if not ok or not hud or type(hud.element) ~= "function" then
+        return
+    end
+    for _, hud_element in ipairs(hud_elements) do
+        local elem = hud:element(hud_element.class_name)
+        if elem then
+            elem._draw_layer = HKS.resolve_hud_draw_layer(hud_element.class_name, elem._hks_base_draw_layer or 0)
+        end
+    end
+end
+
 -- 注册HUD路径
 for _, hud_element in ipairs(hud_elements) do
     HKS:add_require_path(hud_element.filename)
@@ -279,10 +328,11 @@ local function filter_supported_visibility_groups(target_groups, available_group
     return filtered
 end
 
--- Hook UIHud来添加HUD元素（浅拷贝 elements，不原地污染引擎缓存，且跳过观战 HUD）
+-- Hook UIHud来添加HUD元素（浅拷贝 elements，不原地污染引擎缓存，且跳过观战 HUD）。
+-- 即使当前 Mod 处于禁用态，也始终注册 6 个 HUD 元素并由各自启用守卫空转，
+-- 配合 on_enabled 的幂等补装路径，确保局内重新启用 Mod 后立即生效。
 HKS:hook("UIHud", "init", function(func, self, elements, visibility_groups, params)
-    if (HKS.is_enabled and not HKS:is_enabled()) or
-        (params and params.renderer_name == "spectator_hud_ui_renderer") or
+    if (params and params.renderer_name == "spectator_hud_ui_renderer") or
         type(elements) ~= "table" then
         return func(self, elements, visibility_groups, params)
     end
@@ -306,6 +356,56 @@ HKS:hook("UIHud", "init", function(func, self, elements, visibility_groups, para
 
     return func(self, merged_elements, visibility_groups, params)
 end)
+
+local function ensure_live_hud_elements_installed()
+    local ui = Managers and Managers.ui
+    if not ui or type(ui.get_hud) ~= "function" then
+        return
+    end
+    local ok, hud = pcall(ui.get_hud, ui)
+    if not ok or not hud or type(hud._elements) ~= "table" then
+        return
+    end
+    if hud._params and hud._params.renderer_name == "spectator_hud_ui_renderer" then
+        return
+    end
+    if type(hud._verify_elements) ~= "function" or type(hud._setup_element) ~= "function" then
+        return
+    end
+
+    local to_install = {}
+    for _, hud_element in ipairs(hud_elements) do
+        if not hud._elements[hud_element.class_name] then
+            local target_groups = hud_element.visibility_groups or HUD_VISIBILITY_GROUPS
+            to_install[#to_install + 1] = {
+                class_name = hud_element.class_name,
+                filename = hud_element.filename,
+                use_hud_scale = hud_element.use_hud_scale ~= false,
+                visibility_groups = filter_supported_visibility_groups(target_groups, hud._visibility_groups),
+            }
+        end
+    end
+
+    if #to_install == 0 then
+        return
+    end
+
+    local ok_verify = pcall(hud._verify_elements, hud, to_install)
+    if not ok_verify then
+        return
+    end
+
+    for _, def in ipairs(to_install) do
+        if not hud._elements[def.class_name] then
+            local ok_setup = pcall(hud._setup_element, hud, def)
+            if ok_setup and type(hud._element_definitions) == "table" then
+                if not table.find_by_key(hud._element_definitions, "class_name", def.class_name) then
+                    table.insert(hud._element_definitions, def)
+                end
+            end
+        end
+    end
+end
 
 local GAMEPLAY_STATES = {
     StateGameplay = true,
@@ -361,6 +461,10 @@ HKS.update = function(dt)
     if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.update then
         HKS.HitKillSoundsBGM.update(dt)
     end
+
+    if HKS.HitKillSoundsFontBackend and HKS.HitKillSoundsFontBackend.update then
+        HKS.HitKillSoundsFontBackend.update(dt)
+    end
 end
 
 HKS.start_player = function()
@@ -396,6 +500,9 @@ local function initialize_mod_runtime()
     end
     if HKS.HitKillSoundsAssetsBackend then
         HKS.HitKillSoundsAssetsBackend.init()
+    end
+    if HKS.HitKillSoundsFontBackend and HKS.HitKillSoundsFontBackend.init then
+        HKS.HitKillSoundsFontBackend.init()
     end
     if HKS.HitKillSoundsEvents then
         HKS.HitKillSoundsEvents:init_damage_hooks()
@@ -542,7 +649,24 @@ local hitmarker_reset_settings = {
     hitmarker_color_kill_boss_b = true,
 }
 
+local font_reset_settings = {
+    font_bf4_style = true,
+    font_bf5_style = true,
+    font_bf1_style = true,
+    font_cjk_fallback = true,
+}
+
 HKS.on_setting_changed = function(setting_id)
+    if setting_id == "hud_draw_layer" then
+        if HKS.apply_live_hud_draw_layers then
+            HKS.apply_live_hud_draw_layers()
+        end
+        return
+    end
+    if font_reset_settings[setting_id] and HKS.HitKillSoundsFontBackend
+        and HKS.HitKillSoundsFontBackend.on_setting_changed then
+        HKS.HitKillSoundsFontBackend.on_setting_changed(setting_id)
+    end
     if HKS.HitKillIconManager and HKS.HitKillIconManager.invalidate_settings then
         HKS.HitKillIconManager.invalidate_settings()
     end
@@ -577,7 +701,9 @@ HKS.on_setting_changed = function(setting_id)
     -- a separate SimpleAudio play_id and is refreshed by its own setting handler below.
     -- BF4 text-feed and custom hitmarker changes only refresh their own HUD state.
     -- Output-specific target and eligibility changes reset only the affected counter instance.
-    if not score_feed_reset_settings[setting_id] and not hitmarker_reset_settings[setting_id] then
+    if not score_feed_reset_settings[setting_id]
+        and not hitmarker_reset_settings[setting_id]
+        and not font_reset_settings[setting_id] then
         stop_hit_kill_audio()
     end
 
@@ -660,11 +786,18 @@ end
 
 HKS.on_enabled = function()
     initialize_mod_runtime()
+    ensure_live_hud_elements_installed()
     if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.rebuild_silenced_patterns then
         HKS.HitKillSoundsEvents.rebuild_silenced_patterns()
     end
     if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.invalidate_settings then
         HKS.HitKillHitmarkerManager.invalidate_settings()
+    end
+    if HKS.HitKillSoundsFontBackend and HKS.HitKillSoundsFontBackend.preload_active then
+        HKS.HitKillSoundsFontBackend.preload_active()
+    end
+    if HKS.apply_live_hud_draw_layers then
+        HKS.apply_live_hud_draw_layers()
     end
     if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.on_setting_changed then
         HKS.HitKillSoundsBGM.on_setting_changed("enabled")
@@ -732,5 +865,14 @@ HKS.on_unload = function()
 
     if HKS.HitKillSoundsCustomAudio then
         HKS.HitKillSoundsCustomAudio.clear()
+    end
+    if HKS.HitKillSoundsFontBackend and HKS.HitKillSoundsFontBackend.clear then
+        HKS.HitKillSoundsFontBackend.clear()
+    end
+    if HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.unload_all then
+        HKS.HitKillSoundsAssetsBackend.unload_all()
+    end
+    if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.clear_textures then
+        HKS.HitKillHitmarkerManager.clear_textures()
     end
 end

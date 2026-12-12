@@ -43,6 +43,8 @@ local native_restore_from_mission = false
 local native_restore_storage = HKS:persistent_table("Hit_Kill_Sounds_native_music_restore_v1")
 local custom_bgm = false
 local failed_tracks = {}
+local track_unexpected_stops = {}
+local MAX_UNEXPECTED_STOP_RETRIES = 2
 local play_id
 local current_index
 local previous_index
@@ -630,6 +632,7 @@ local function reload_bgm_paths()
     local paths = custom and custom.get_bgm_paths and custom.get_bgm_paths() or {}
     custom_bgm = #paths > 0
     failed_tracks = {}
+    track_unexpected_stops = {}
     current_index = nil
     previous_index = nil
     playback_blocked = false
@@ -707,6 +710,7 @@ BGM.update = function(dt)
 
         playback_blocked = false
         failed_tracks = {}
+        track_unexpected_stops = {}
         init_retry_count = 0
         retry_after_clock = 0
         last_mode = game_mode_name
@@ -753,16 +757,58 @@ BGM.update = function(dt)
         end
     end
 
-    -- 周期性探活 SimpleAudio.is_file_playing，避免解码错误/设备重置不触发 on_finished 时大厅永久静音。
+    -- 周期性探活 SimpleAudio.is_file_playing，避免解码错误/设备重置不触发 on_finished 时大厅永久静音，
+    -- 并按曲目记录意外停播次数，避免单首损坏曲目无限重播循环。
     if play_id and bgm_clock >= next_playing_poll_at then
         next_playing_poll_at = bgm_clock + PLAYING_POLL_INTERVAL
         local SimpleAudio = get_simple_audio()
         if SimpleAudio and type(SimpleAudio.is_file_playing) == "function" then
             local ok_play, playing = pcall(SimpleAudio.is_file_playing, play_id)
             if ok_play and playing == false then
+                local stopped_index = current_index
                 play_id = nil
                 volume_update_pending = false
                 try_restore_native_music()
+                if stopped_index then
+                    local stop_count = (track_unexpected_stops[stopped_index] or 0) + 1
+                    track_unexpected_stops[stopped_index] = stop_count
+                    if stop_count >= MAX_UNEXPECTED_STOP_RETRIES then
+                        failed_tracks[stopped_index] = true
+                        local failed_path = BGM_PATHS[stopped_index]
+                        if custom_bgm then
+                            warn_once(
+                                "custom_track_" .. stopped_index,
+                                loc_bgm(
+                                    "bgm_warn_custom_track_failed",
+                                    "[Hit_Kill_Sounds] UserAudio BGM failed: %s",
+                                    tostring(failed_path)
+                                )
+                            )
+                            if not choose_next_index() then
+                                block_playback(
+                                    "custom_all_failed",
+                                    loc_bgm(
+                                        "bgm_warn_custom_all_failed",
+                                        "[Hit_Kill_Sounds] All UserAudio BGM tracks failed; "
+                                            .. "official music was left/restored."
+                                    )
+                                )
+                                return
+                            end
+                        elseif not choose_next_index() then
+                            block_playback(
+                                "play_failed",
+                                loc_bgm(
+                                    "bgm_warn_play_failed",
+                                    "[Hit_Kill_Sounds] Custom Mourningstar BGM playback failed for %s; "
+                                        .. "official music was left/restored.",
+                                    tostring(failed_path)
+                                )
+                            )
+                            return
+                        end
+                    end
+                end
                 retry_after_clock = bgm_clock + INIT_RETRY_INTERVAL
             end
         end
@@ -866,6 +912,7 @@ BGM.on_setting_changed = function(setting_id)
     if setting_id == "enabled" or setting_id == "lobby_bgm_enabled" then
         playback_blocked = false
         failed_tracks = {}
+        track_unexpected_stops = {}
         init_retry_count = 0
         retry_after_clock = 0
 

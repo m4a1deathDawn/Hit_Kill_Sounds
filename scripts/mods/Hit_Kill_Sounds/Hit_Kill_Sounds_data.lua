@@ -90,6 +90,29 @@ local HITMARKER_ANIM_MODE_OPTIONS = {
     {text = "hitmarker_anim_static", value = "static"},
 }
 
+local FONT_STYLE_OPTIONS = {
+    {text = "font_style_auto", value = "auto"},
+    {text = "font_style_game_default", value = "game_default"},
+    {text = "font_style_bf4", value = "bf4"},
+    {text = "font_style_bf5", value = "bf5"},
+    {text = "font_style_custom", value = "custom"},
+}
+
+local FONT_CJK_OPTIONS = {
+    {text = "font_cjk_auto", value = "auto"},
+    {text = "font_cjk_native", value = "native"},
+    {text = "font_cjk_glow_condensed", value = "glow_condensed"},
+    {text = "font_cjk_glow_normal", value = "glow_normal"},
+    {text = "font_cjk_custom", value = "custom"},
+}
+
+local HUD_DRAW_LAYER_OPTIONS = {
+    {text = "hud_draw_layer_default", value = "default"},
+    {text = "hud_draw_layer_above_hud", value = "above_hud"},
+    {text = "hud_draw_layer_above_overlays", value = "above_overlays"},
+    {text = "hud_draw_layer_topmost", value = "topmost"},
+}
+
 return {
     name = HKS:localize("mod_name"),
     description = HKS:localize("mod_description"),
@@ -137,6 +160,13 @@ return {
                         range = {10, 30},
                         step = 1,
                         tooltip = "ui_desc_ks_max",
+                    },
+                    {
+                        setting_id = "hud_draw_layer",
+                        type = "dropdown",
+                        default_value = "default",
+                        options = copy_options(HUD_DRAW_LAYER_OPTIONS),
+                        tooltip = "hud_draw_layer_tooltip",
                     },
                 },
             },
@@ -1238,6 +1268,40 @@ return {
                                 tooltip = "ui_desc_hm_col_kb",
                             },
                         },
+                    },
+                },
+            },
+            {
+                setting_id = "custom_fonts_settings",
+                type = "group",
+                sub_widgets = {
+                    {
+                        setting_id = "font_bf4_style",
+                        type = "dropdown",
+                        default_value = "auto",
+                        options = copy_options(FONT_STYLE_OPTIONS),
+                        tooltip = "font_bf4_style_tooltip",
+                    },
+                    {
+                        setting_id = "font_bf5_style",
+                        type = "dropdown",
+                        default_value = "auto",
+                        options = copy_options(FONT_STYLE_OPTIONS),
+                        tooltip = "font_bf5_style_tooltip",
+                    },
+                    {
+                        setting_id = "font_bf1_style",
+                        type = "dropdown",
+                        default_value = "auto",
+                        options = copy_options(FONT_STYLE_OPTIONS),
+                        tooltip = "font_bf1_style_tooltip",
+                    },
+                    {
+                        setting_id = "font_cjk_fallback",
+                        type = "dropdown",
+                        default_value = "auto",
+                        options = copy_options(FONT_CJK_OPTIONS),
+                        tooltip = "font_cjk_fallback_tooltip",
                     },
                 },
             },

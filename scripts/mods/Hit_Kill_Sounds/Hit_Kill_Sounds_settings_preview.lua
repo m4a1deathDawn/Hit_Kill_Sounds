@@ -32,12 +32,34 @@ local state = {
     preview_tab = "general",
     hud_elements = {},
     bgm_play_id = nil,
+    bgm_live_vol = false,
+    bgm_current_track = nil,
+    bgm_poll_acc = 0,
+    bgm_vol_restart_due = nil,
     bgm_index = 1,
     hud_render_settings = {},
 }
 
+local SETTINGS_VIEW_NAME = "hks_settings_view"
+
+local function is_settings_view_open()
+    local ui = Managers and Managers.ui
+    if not ui or type(ui.view_active) ~= "function" then
+        return true
+    end
+    local ok, active = pcall(ui.view_active, ui, SETTINGS_VIEW_NAME)
+    return (not ok) or active == true
+end
+
 HKS.is_settings_preview_active = function()
-    return state.active == true
+    if state.active ~= true then
+        return false
+    end
+    if not is_settings_view_open() then
+        Preview.stop(nil)
+        return false
+    end
+    return true
 end
 
 HKS.get_settings_preview_style = function()
@@ -135,6 +157,15 @@ Preview.start = function(start_scale)
     if state.active then
         Preview.stop(nil)
     end
+    local loaded_classes = {}
+    for i = 1, #HUD_DEFS do
+        local def = HUD_DEFS[i]
+        local ok_req, hud_class = pcall(require, def.path)
+        if ok_req and hud_class and hud_class.new then
+            loaded_classes[i] = hud_class
+        end
+    end
+
     begin_preview_managers()
     state.active = true
     state.hud_elements = {}
@@ -142,8 +173,8 @@ Preview.start = function(start_scale)
     local fallback_scale = tonumber(start_scale) or 1
     for i = 1, #HUD_DEFS do
         local def = HUD_DEFS[i]
-        local ok_req, hud_class = pcall(require, def.path)
-        if ok_req and hud_class and hud_class.new then
+        local hud_class = loaded_classes[i]
+        if hud_class then
             local elem_scale = get_element_scale(def.use_hud_scale, fallback_scale)
             local ok_new, instance = pcall(hud_class.new, hud_class, preview_parent, def.layer, elem_scale)
             if ok_new and instance then
@@ -298,8 +329,14 @@ local function apply_bgm_preview_volume(play_id)
 end
 
 Preview.update_bgm_preview_volume = function()
-    if state.bgm_play_id and state.bgm_live_vol then
+    if not state.bgm_play_id then
+        return
+    end
+    if state.bgm_live_vol then
         apply_bgm_preview_volume(state.bgm_play_id)
+    elseif state.bgm_current_track then
+        -- 主菜单下 SimpleAudio.set_position 不可用，延迟 0.25s 以新音量重播当前曲目。
+        state.bgm_vol_restart_due = 0.25
     end
 end
 
@@ -314,6 +351,9 @@ Preview.is_bgm_preview_playing = function()
             return true
         end
         state.bgm_play_id = nil
+        state.bgm_live_vol = false
+        state.bgm_current_track = nil
+        state.bgm_vol_restart_due = nil
         if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
             HKS.HitKillSoundsBGM.set_preview_suspended(false)
         end
@@ -328,9 +368,74 @@ Preview.stop_bgm_preview = function()
         pcall(sa.stop_file, state.bgm_play_id, 0.25)
     end
     state.bgm_play_id = nil
+    state.bgm_live_vol = false
+    state.bgm_current_track = nil
+    state.bgm_vol_restart_due = nil
+    state.bgm_poll_acc = 0
     if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
         HKS.HitKillSoundsBGM.set_preview_suspended(false)
     end
+end
+
+local function start_bgm_preview_track(track)
+    local sa = get_simple_audio()
+    if not sa or not sa.play_file or not track then
+        return false
+    end
+    local vol_pct = math.max(0, math.min(100, tonumber(HKS:get("lobby_bgm_volume")) or 100))
+    local use_live_vol = type(sa.set_position) == "function"
+        and Vector3 ~= nil and Quaternion ~= nil and is_gameplay_ui_ready()
+
+    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
+        HKS.HitKillSoundsBGM.set_preview_suspended(true)
+    end
+
+    local ok, pid = pcall(sa.play_file, track, {
+        audio_type = "music",
+        volume = use_live_vol and 100 or vol_pct,
+        loop = true,
+    })
+    if ok and pid and tonumber(pid) and tonumber(pid) > 0 then
+        state.bgm_play_id = pid
+        state.bgm_live_vol = false
+        state.bgm_current_track = track
+        state.bgm_vol_restart_due = nil
+        state.bgm_poll_acc = 0
+        if use_live_vol then
+            if apply_bgm_preview_volume(pid) then
+                state.bgm_live_vol = true
+            else
+                pcall(sa.stop_file, pid, 0)
+                local ok2, pid2 = pcall(sa.play_file, track, {
+                    audio_type = "music",
+                    volume = vol_pct,
+                    loop = true,
+                })
+                if ok2 and pid2 and tonumber(pid2) and tonumber(pid2) > 0 then
+                    state.bgm_play_id = pid2
+                else
+                    state.bgm_play_id = nil
+                    state.bgm_current_track = nil
+                    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
+                        HKS.HitKillSoundsBGM.set_preview_suspended(false)
+                    end
+                    return false
+                end
+            end
+        end
+        return true
+    end
+    state.bgm_play_id = nil
+    state.bgm_live_vol = false
+    state.bgm_current_track = nil
+    state.bgm_vol_restart_due = nil
+    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
+        HKS.HitKillSoundsBGM.set_preview_suspended(false)
+    end
+    if HKS and HKS.warning then
+        HKS:warning("%s", "[Hit_Kill_Sounds] BGM preview playback failed: " .. tostring(track))
+    end
+    return false
 end
 
 Preview.toggle_bgm_preview = function()
@@ -349,53 +454,7 @@ Preview.toggle_bgm_preview = function()
     end
     local idx = ((state.bgm_index - 1) % #paths) + 1
     state.bgm_index = (idx % #paths) + 1
-    local track = paths[idx]
-    local vol_pct = math.max(0, math.min(100, tonumber(HKS:get("lobby_bgm_volume")) or 100))
-    local use_live_vol = type(sa.set_position) == "function"
-        and Vector3 ~= nil and Quaternion ~= nil and is_gameplay_ui_ready()
-
-    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
-        HKS.HitKillSoundsBGM.set_preview_suspended(true)
-    end
-
-    local ok, pid = pcall(sa.play_file, track, {
-        audio_type = "music",
-        volume = use_live_vol and 100 or vol_pct,
-        loop = true,
-    })
-    if ok and pid and tonumber(pid) and tonumber(pid) > 0 then
-        state.bgm_play_id = pid
-        state.bgm_live_vol = false
-        if use_live_vol then
-            if apply_bgm_preview_volume(pid) then
-                state.bgm_live_vol = true
-            else
-                pcall(sa.stop_file, pid, 0)
-                local ok2, pid2 = pcall(sa.play_file, track, {
-                    audio_type = "music",
-                    volume = vol_pct,
-                    loop = true,
-                })
-                if ok2 and pid2 and tonumber(pid2) and tonumber(pid2) > 0 then
-                    state.bgm_play_id = pid2
-                else
-                    state.bgm_play_id = nil
-                    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
-                        HKS.HitKillSoundsBGM.set_preview_suspended(false)
-                    end
-                    return false
-                end
-            end
-        end
-        return true
-    end
-    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.set_preview_suspended then
-        HKS.HitKillSoundsBGM.set_preview_suspended(false)
-    end
-    if HKS and HKS.warning then
-        HKS:warning("%s", "[Hit_Kill_Sounds] BGM preview playback failed: " .. tostring(track))
-    end
-    return false
+    return start_bgm_preview_track(paths[idx])
 end
 
 Preview.rescan_user_audio = function()
@@ -403,6 +462,14 @@ Preview.rescan_user_audio = function()
     if custom and custom.rescan then
         custom.rescan()
     end
+end
+
+Preview.rescan_user_fonts = function()
+    local fb = HKS.HitKillSoundsFontBackend
+    if fb and fb.rescan_user_fonts then
+        return fb.rescan_user_fonts()
+    end
+    return nil
 end
 
 Preview.get_diagnostics = function()
@@ -416,10 +483,13 @@ Preview.get_diagnostics = function()
         kill_headshot = 0,
         bgm = 0,
     }
+    local fb = HKS.HitKillSoundsFontBackend
+    local fonts_diag = fb and fb.get_diagnostics and fb.get_diagnostics() or nil
     return {
         simple_audio = sa ~= nil,
         simple_assets = assets ~= nil,
         summary = summary,
+        fonts = fonts_diag,
     }
 end
 
@@ -450,6 +520,32 @@ Preview.update = function(dt, t, ui_renderer, render_settings, null_input_servic
     if not state.active or not ui_renderer then
         return
     end
+    local bgm_state_changed = false
+    local step_dt = math.max(tonumber(dt) or 0, 0)
+    if state.bgm_play_id then
+        state.bgm_poll_acc = state.bgm_poll_acc + step_dt
+        if state.bgm_poll_acc >= 0.5 then
+            state.bgm_poll_acc = 0
+            if not Preview.is_bgm_preview_playing() then
+                bgm_state_changed = true
+            end
+        end
+        if state.bgm_play_id and state.bgm_vol_restart_due ~= nil then
+            state.bgm_vol_restart_due = state.bgm_vol_restart_due - step_dt
+            if state.bgm_vol_restart_due <= 0 then
+                state.bgm_vol_restart_due = nil
+                local track = state.bgm_current_track
+                local sa = get_simple_audio()
+                if sa and state.bgm_play_id and sa.stop_file then
+                    pcall(sa.stop_file, state.bgm_play_id, 0.08)
+                end
+                state.bgm_play_id = nil
+                if not (track and start_bgm_preview_track(track)) then
+                    bgm_state_changed = true
+                end
+            end
+        end
+    end
     local layer_root = (tonumber(base_layer) or 0) + 50
     for i = 1, #state.hud_elements do
         local elem = state.hud_elements[i]
@@ -467,6 +563,7 @@ Preview.update = function(dt, t, ui_renderer, render_settings, null_input_servic
             end
         end
     end
+    return bgm_state_changed
 end
 
 Preview.draw = function(dt, t, ui_renderer, render_settings, null_input_service, base_layer)
@@ -487,19 +584,24 @@ Preview.draw = function(dt, t, ui_renderer, render_settings, null_input_service,
 end
 
 Preview.stop = function(ui_renderer)
-    Preview.stop_bgm_preview()
-    for i = 1, #state.hud_elements do
-        local elem = state.hud_elements[i]
+    pcall(Preview.stop_bgm_preview)
+    local elements = state.hud_elements
+    state.hud_elements = {}
+    for i = 1, #elements do
+        local elem = elements[i]
         if elem and elem.destroy then
             pcall(elem.destroy, elem, ui_renderer)
         end
     end
-    state.hud_elements = {}
-    if state.active then
-        Preview.clear_visuals()
-    end
+    local was_active = state.active
     state.active = false
-    end_preview_managers()
+    if was_active then
+        pcall(Preview.clear_visuals)
+        pcall(end_preview_managers)
+        if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.invalidate_settings then
+            pcall(HKS.HitKillHitmarkerManager.invalidate_settings)
+        end
+    end
 end
 
 HKS.HitKillSoundsSettingsPreview = Preview
