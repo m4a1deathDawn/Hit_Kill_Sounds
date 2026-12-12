@@ -107,6 +107,11 @@ local function now_time()
 end
 
 local function is_feed_enabled()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        if HKS.get_settings_preview_tab and HKS.get_settings_preview_tab() == "bf4_feed" then
+            return true
+        end
+    end
     return HKS:get("enabled") ~= false and HKS:get("bf4_feed_enabled") == true
 end
 
@@ -636,6 +641,84 @@ end
 
 function ScoreFeed.get_event_score(event_key)
     return SCORE_BY_EVENT[event_key]
+end
+
+local _preview_backup = nil
+
+function ScoreFeed.begin_preview()
+    if _preview_backup then
+        return
+    end
+    _preview_backup = {
+        _entries = ScoreFeed._entries,
+        _batches = ScoreFeed._batches,
+        _next_batch_id = ScoreFeed._next_batch_id,
+        _line_height = ScoreFeed._line_height,
+        _last_activity_time = ScoreFeed._last_activity_time,
+        _next_idle_fade_time = ScoreFeed._next_idle_fade_time,
+        _tally = ScoreFeed._tally,
+    }
+    ScoreFeed._entries = {}
+    ScoreFeed._batches = {}
+    ScoreFeed._next_batch_id = 0
+    ScoreFeed._line_height = BASE_LINE_HEIGHT
+    ScoreFeed._last_activity_time = 0
+    ScoreFeed._next_idle_fade_time = 0
+    ScoreFeed._tally = {
+        accumulated_total_score = 0,
+        displayed_total_score = 0,
+        displayed_score = 0,
+        roll_start_score = 0,
+        scale_multiplier = 1,
+        alpha = 0,
+        fade_state = "hidden",
+        scale_elapsed = TALLY_PUNCH_TOTAL,
+        roll_elapsed = TALLY_ROLL_TIME,
+        fade_elapsed = 0,
+        y_offset = 0,
+    }
+    HKS.HitKillSoundsScoreTallyState = ScoreFeed._tally
+end
+
+function ScoreFeed.clear_live()
+    if _preview_backup then
+        _preview_backup._entries = {}
+        _preview_backup._batches = {}
+        _preview_backup._next_batch_id = 0
+        _preview_backup._line_height = BASE_LINE_HEIGHT
+        _preview_backup._last_activity_time = 0
+        _preview_backup._next_idle_fade_time = 0
+        _preview_backup._tally = {
+            accumulated_total_score = 0,
+            displayed_total_score = 0,
+            displayed_score = 0,
+            roll_start_score = 0,
+            scale_multiplier = 1,
+            alpha = 0,
+            fade_state = "hidden",
+            scale_elapsed = TALLY_PUNCH_TOTAL,
+            roll_elapsed = TALLY_ROLL_TIME,
+            fade_elapsed = 0,
+            y_offset = 0,
+        }
+    else
+        ScoreFeed.clear()
+    end
+end
+
+function ScoreFeed.end_preview()
+    if not _preview_backup then
+        return
+    end
+    ScoreFeed._entries = _preview_backup._entries
+    ScoreFeed._batches = _preview_backup._batches
+    ScoreFeed._next_batch_id = _preview_backup._next_batch_id
+    ScoreFeed._line_height = _preview_backup._line_height
+    ScoreFeed._last_activity_time = _preview_backup._last_activity_time
+    ScoreFeed._next_idle_fade_time = _preview_backup._next_idle_fade_time
+    ScoreFeed._tally = _preview_backup._tally
+    HKS.HitKillSoundsScoreTallyState = ScoreFeed._tally
+    _preview_backup = nil
 end
 
 HKS.HitKillSoundsScoreFeed = ScoreFeed

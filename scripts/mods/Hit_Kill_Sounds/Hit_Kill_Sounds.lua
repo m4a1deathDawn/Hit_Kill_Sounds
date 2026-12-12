@@ -1,5 +1,32 @@
--- luacheck: globals get_mod table
+-- luacheck: globals get_mod table Managers require pairs ipairs pcall
 local HKS = get_mod("Hit_Kill_Sounds")
+local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
+
+local SETTINGS_VIEW_NAME = "hks_settings_view"
+local SETTINGS_VIEW_PATH = "Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_settings_view"
+
+local function close_settings_view_if_open()
+    if Managers and Managers.ui and Managers.ui.view_active and Managers.ui:view_active(SETTINGS_VIEW_NAME) then
+        Managers.ui:close_view(SETTINGS_VIEW_NAME)
+    end
+end
+
+local function toggle_settings_view()
+    if not Managers or not Managers.ui then
+        return
+    end
+    if Managers.ui:view_active(SETTINGS_VIEW_NAME) then
+        Managers.ui:close_view(SETTINGS_VIEW_NAME)
+        return
+    end
+    if Managers.ui:open_view(SETTINGS_VIEW_NAME) then
+        if Managers.ui.close_all_views then
+            Managers.ui:close_all_views(false, {SETTINGS_VIEW_NAME})
+        elseif Managers.ui:view_active("dmf_options_view") then
+            Managers.ui:close_view("dmf_options_view")
+        end
+    end
+end
 
 local function stop_hit_kill_audio()
     if HKS.HitKillSoundsAudioBackend and HKS.HitKillSoundsAudioBackend.stop_all then
@@ -9,9 +36,14 @@ local function stop_hit_kill_audio()
     end
 end
 
-local function clear_score_feed()
-    if HKS.HitKillSoundsScoreFeed and HKS.HitKillSoundsScoreFeed.clear then
-        HKS.HitKillSoundsScoreFeed.clear()
+local function clear_score_feed(include_live_backup)
+    if HKS.HitKillSoundsScoreFeed then
+        if HKS.HitKillSoundsScoreFeed.clear then
+            HKS.HitKillSoundsScoreFeed.clear()
+        end
+        if include_live_backup and HKS.HitKillSoundsScoreFeed.clear_live then
+            HKS.HitKillSoundsScoreFeed.clear_live()
+        end
     end
 end
 
@@ -42,37 +74,47 @@ HKS.reset_killstreak_counter = reset_killstreak_counter
 HKS.reset_all_killstreak_counters = reset_all_killstreak_counters
 
 local function clear_kill_state()
-    if HKS.HitKillIconManager and HKS.HitKillIconManager.clear then
-        HKS.HitKillIconManager.clear()
+    if HKS.HitKillIconManager then
+        if HKS.HitKillIconManager.clear then HKS.HitKillIconManager.clear() end
+        if HKS.HitKillIconManager.clear_live then HKS.HitKillIconManager.clear_live() end
     end
 
-    if HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear then
-        HKS.HitKillBF5Text.clear()
+    if HKS.HitKillBF5Text then
+        if HKS.HitKillBF5Text.clear then HKS.HitKillBF5Text.clear() end
+        if HKS.HitKillBF5Text.clear_live then HKS.HitKillBF5Text.clear_live() end
     end
 
-    if HKS.HitKillBF1Manager and HKS.HitKillBF1Manager.clear then
-        HKS.HitKillBF1Manager.clear()
+    if HKS.HitKillBF1Manager then
+        if HKS.HitKillBF1Manager.clear then HKS.HitKillBF1Manager.clear() end
+        if HKS.HitKillBF1Manager.clear_live then HKS.HitKillBF1Manager.clear_live() end
     end
 
-    if HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.clear then
-        HKS.HitKillHitmarkerManager.clear()
+    if HKS.HitKillHitmarkerManager then
+        if HKS.HitKillHitmarkerManager.clear then HKS.HitKillHitmarkerManager.clear() end
+        if HKS.HitKillHitmarkerManager.clear_live then HKS.HitKillHitmarkerManager.clear_live() end
     end
 
     reset_all_killstreak_counters("clear_kill_state")
-
-    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_cf_icon_state then
-        HKS.HitKillSoundsEvents.clear_cf_icon_state()
+    if HKS.reset_preview_killstreak_counters then
+        HKS.reset_preview_killstreak_counters("clear_kill_state")
     end
 
-    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_valorant_icon_state then
-        HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+    if HKS.HitKillSoundsEvents then
+        if HKS.HitKillSoundsEvents.clear_cf_icon_state then
+            HKS.HitKillSoundsEvents.clear_cf_icon_state()
+        end
+        if HKS.HitKillSoundsEvents.clear_valorant_icon_state then
+            HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+        end
+        if HKS.HitKillSoundsEvents.clear_live_icon_states then
+            HKS.HitKillSoundsEvents.clear_live_icon_states()
+        end
+        if HKS.HitKillSoundsEvents.clear_attribution_state then
+            HKS.HitKillSoundsEvents.clear_attribution_state()
+        end
     end
 
-    if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_attribution_state then
-        HKS.HitKillSoundsEvents.clear_attribution_state()
-    end
-
-    clear_score_feed()
+    clear_score_feed(true)
 end
 
 -- 使用 io_dofile 加载其他模块
@@ -101,6 +143,57 @@ HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_bf5_
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_custom_audio")
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_events")
 HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_bgm")
+HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_settings_schema")
+HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_settings_preview")
+HKS:io_dofile("Hit_Kill_Sounds/scripts/mods/Hit_Kill_Sounds/Hit_Kill_Sounds_settings_view_definitions")
+
+HKS:add_global_localize_strings({
+    hks_ui_view_title = {
+        en = "Hit / Kill Sounds Settings",
+        ["zh-cn"] = "Hit / Kill Sounds 设置工坊",
+    },
+})
+
+HKS:add_require_path(SETTINGS_VIEW_PATH)
+HKS:register_view({
+    view_name = SETTINGS_VIEW_NAME,
+    view_settings = {
+        name = SETTINGS_VIEW_NAME,
+        init_view_function = function()
+            return true
+        end,
+        class = "HitKillSoundsSettingsView",
+        disable_game_world = false,
+        display_name = "hks_ui_view_title",
+        game_world_blur = 0,
+        load_always = true,
+        load_in_hub = true,
+        package = nil,
+        path = SETTINGS_VIEW_PATH,
+        state_bound = true,
+        enter_sound_events = {
+            UISoundEvents.default_menu_enter,
+        },
+        exit_sound_events = {
+            UISoundEvents.default_menu_exit,
+        },
+    },
+    view_transitions = {},
+    view_options = {
+        close_all = true,
+        close_previous = false,
+        close_transition_time = nil,
+        transition_time = nil,
+    },
+})
+
+HKS.open_settings_ui = function()
+    toggle_settings_view()
+end
+
+HKS:command("hks", HKS:localize("cmd_hks_desc"), function()
+    toggle_settings_view()
+end)
 
 local HUD_VISIBILITY_GROUPS = {
     "alive",
@@ -235,12 +328,14 @@ HKS.on_game_state_changed = function(status, state)
         clear_kill_state()
         HKS:start_player()
     elseif status == "exit" and GAMEPLAY_STATES[state] then
+        close_settings_view_if_open()
         if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.stop then
             HKS.HitKillSoundsBGM.stop(true)
         end
         HKS:stop_player()
         clear_kill_state()
     elseif status == "enter" and CLEAR_ON_ENTER_STATES[state] then
+        close_settings_view_if_open()
         stop_hit_kill_audio()
         clear_kill_state()
     end
@@ -457,15 +552,20 @@ HKS.on_setting_changed = function(setting_id)
             HKS.HitKillHitmarkerManager.invalidate_settings()
         end
         if (setting_id == "enabled" or setting_id == "hitmarker_enabled") and
-            (HKS:get("enabled") == false or HKS:get("hitmarker_enabled") ~= true) and
-            HKS.HitKillHitmarkerManager.clear then
-            HKS.HitKillHitmarkerManager.clear()
+            (HKS:get("enabled") == false or HKS:get("hitmarker_enabled") ~= true) then
+            if HKS.HitKillHitmarkerManager.clear then
+                HKS.HitKillHitmarkerManager.clear()
+            end
+            if HKS.HitKillHitmarkerManager.clear_live then
+                HKS.HitKillHitmarkerManager.clear_live()
+            end
         end
     end
 
     if setting_id == "bf5_text_feedback_enabled" then
-        if HKS:get("bf5_text_feedback_enabled") == false and HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear then
-            HKS.HitKillBF5Text.clear()
+        if HKS:get("bf5_text_feedback_enabled") == false and HKS.HitKillBF5Text then
+            if HKS.HitKillBF5Text.clear then HKS.HitKillBF5Text.clear() end
+            if HKS.HitKillBF5Text.clear_live then HKS.HitKillBF5Text.clear_live() end
         end
     elseif setting_id == "bf5_hit_score_enabled" then
         if HKS:get("bf5_hit_score_enabled") == false and HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear_hit_hold then
@@ -486,43 +586,67 @@ HKS.on_setting_changed = function(setting_id)
         HKS.HitKillSoundsBGM.on_setting_changed(setting_id)
     end
 
+    local in_settings_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
     if master_reset_settings[setting_id] then
         clear_kill_state()
     elseif killstreak_reset_settings[setting_id] then
         -- BF4 text feed runs independently of killstreak_enabled; toggling killstreak
         -- resets counters and streak-bound CF/Valorant icon states without wiping BF4.
         reset_all_killstreak_counters(setting_id)
-        if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_cf_icon_state then
-            HKS.HitKillSoundsEvents.clear_cf_icon_state()
+        if HKS.reset_preview_killstreak_counters then
+            HKS.reset_preview_killstreak_counters(setting_id)
         end
-        if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_valorant_icon_state then
-            HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+        if HKS.HitKillSoundsEvents then
+            if HKS.HitKillSoundsEvents.clear_cf_icon_state then
+                HKS.HitKillSoundsEvents.clear_cf_icon_state()
+            end
+            if HKS.HitKillSoundsEvents.clear_valorant_icon_state then
+                HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+            end
+            if HKS.HitKillSoundsEvents.clear_live_icon_states then
+                HKS.HitKillSoundsEvents.clear_live_icon_states()
+            end
         end
     elseif sound_counter_reset_settings[setting_id] then
         reset_killstreak_counter("cf_sound_counter", setting_id)
         reset_killstreak_counter("valorant_sound_counter", setting_id)
     elseif icon_counter_reset_settings[setting_id] then
-        reset_killstreak_counter("cf_icon_counter", setting_id)
-        reset_killstreak_counter("valorant_icon_counter", setting_id)
-        if HKS.HitKillIconManager and HKS.HitKillIconManager.clear then
-            HKS.HitKillIconManager.clear()
-        end
-        if HKS.HitKillBF1Manager and HKS.HitKillBF1Manager.clear then
-            HKS.HitKillBF1Manager.clear()
-        end
-        if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_cf_icon_state then
-            HKS.HitKillSoundsEvents.clear_cf_icon_state()
-        end
-        if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.clear_valorant_icon_state then
-            HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+        -- While the settings UI live preview is open, keep active icons/banners on screen
+        -- during live color/size/position/opacity tweaks; only clear on style/enable switches.
+        local hard_icon_change = (not in_settings_preview)
+            or setting_id == "kill_icon_enabled"
+            or setting_id == "kill_icon_style"
+            or setting_id == "kill_icon_target"
+        if hard_icon_change then
+            reset_killstreak_counter("cf_icon_counter", setting_id)
+            reset_killstreak_counter("valorant_icon_counter", setting_id)
+            if HKS.HitKillIconManager then
+                if HKS.HitKillIconManager.clear then HKS.HitKillIconManager.clear() end
+                if HKS.HitKillIconManager.clear_live then HKS.HitKillIconManager.clear_live() end
+            end
+            if HKS.HitKillBF1Manager then
+                if HKS.HitKillBF1Manager.clear then HKS.HitKillBF1Manager.clear() end
+                if HKS.HitKillBF1Manager.clear_live then HKS.HitKillBF1Manager.clear_live() end
+            end
+            if HKS.HitKillSoundsEvents then
+                if HKS.HitKillSoundsEvents.clear_cf_icon_state then
+                    HKS.HitKillSoundsEvents.clear_cf_icon_state()
+                end
+                if HKS.HitKillSoundsEvents.clear_valorant_icon_state then
+                    HKS.HitKillSoundsEvents.clear_valorant_icon_state()
+                end
+                if HKS.HitKillSoundsEvents.clear_live_icon_states then
+                    HKS.HitKillSoundsEvents.clear_live_icon_states()
+                end
+            end
         end
     end
 
     if bf4_counter_reset_settings[setting_id] then
         reset_killstreak_counter("bf4_feed_counter", setting_id)
-        clear_score_feed()
-    elseif score_feed_reset_settings[setting_id] then
-        clear_score_feed()
+        clear_score_feed(true)
+    elseif score_feed_reset_settings[setting_id] and not in_settings_preview then
+        clear_score_feed(true)
     end
 
     if setting_id == "enabled" or
@@ -548,6 +672,7 @@ HKS.on_enabled = function()
 end
 
 HKS.on_disabled = function()
+    close_settings_view_if_open()
     stop_hit_kill_audio()
     clear_kill_state()
     if HKS.HitKillSoundsEvents and HKS.HitKillSoundsEvents.rebuild_silenced_patterns then
@@ -562,6 +687,7 @@ HKS.on_disabled = function()
 end
 
 HKS.on_unload = function()
+    close_settings_view_if_open()
     stop_hit_kill_audio()
     reset_all_killstreak_counters("unload")
 
