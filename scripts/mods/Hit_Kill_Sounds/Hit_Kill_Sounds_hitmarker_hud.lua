@@ -24,6 +24,8 @@ local CFG = {
     PRIORITY_LOCK_KILL = 0.16,
     PRIORITY_LOCK_BOSS = 0.22,
     TEXTURE_RETRY_COOLDOWN = 2.0,
+    TEXTURE_LOAD_TIMEOUT = 8.0,
+    LIVE_DRAW_LAYER = 355,
     RAPID_BURST_WINDOW = 0.18,
     SETTLE_HOLD_DURATION = 0.135,
     KILL_SETTLE_HOLD_DURATION = 0.095,
@@ -160,9 +162,9 @@ local CFG = {
 }
 
 local _style_caches = {
-    tactical = {state = "idle", next_retry_time = 0, textures = {}},
-    bf2042 = {state = "idle", next_retry_time = 0, textures = {}},
-    darktide_enhanced = {state = "idle", next_retry_time = 0, textures = {}},
+    tactical = {state = "idle", next_retry_time = 0, loading_since = 0, load_gen = 0, textures = {}},
+    bf2042 = {state = "idle", next_retry_time = 0, loading_since = 0, load_gen = 0, textures = {}},
+    darktide_enhanced = {state = "idle", next_retry_time = 0, loading_since = 0, load_gen = 0, textures = {}},
 }
 local _last_ready_style = nil
 
@@ -316,20 +318,30 @@ local function refresh_settings_cache()
 end
 
 local function can_retry_bucket(bucket, now)
-    if not bucket or bucket.state ~= "failed" then
+    if not bucket then
+        return false
+    end
+    if bucket.state == "loading" then
+        local started = bucket.loading_since or 0
+        return now < started or (now - started) >= CFG.TEXTURE_LOAD_TIMEOUT
+    end
+    if bucket.state ~= "failed" then
         return false
     end
     local retry_time = bucket.next_retry_time or 0
     return now >= retry_time or (retry_time - now) > (CFG.TEXTURE_RETRY_COOLDOWN + 0.5)
 end
 
+local manager = {}
+
 local function ensure_style_loaded(style_id)
     local resolved = resolve_style_id(style_id)
     local bucket = _style_caches[resolved]
-    if not bucket or bucket.state == "ready" or bucket.state == "loading" then
+    if not bucket or bucket.state == "ready" then
         return
     end
-    if bucket.state == "failed" and not can_retry_bucket(bucket, now_time()) then
+    local now = now_time()
+    if (bucket.state == "loading" or bucket.state == "failed") and not can_retry_bucket(bucket, now) then
         return
     end
 
@@ -338,16 +350,33 @@ local function ensure_style_loaded(style_id)
         return
     end
 
+    local gen = (bucket.load_gen or 0) + 1
+    bucket.load_gen = gen
     bucket.state = "loading"
+    bucket.loading_since = now
     backend.load_hitmarker_icons(resolved, bucket.textures, function(is_ok)
+        if bucket.load_gen ~= gen then
+            return
+        end
         if is_ok then
             bucket.state = "ready"
             bucket.next_retry_time = 0
+            bucket.loading_since = 0
             _last_ready_style = resolved
+            local pending = manager._pending_preview_hit
+            if pending and pending.style == resolved and pending.gen == gen
+                and HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+                manager._pending_preview_hit = nil
+                local a = pending.args
+                manager.push_hit(a[1], a[2], a[3], a[4], a[5], a[6])
+            end
         else
             bucket.state = "failed"
+            bucket.loading_since = 0
             bucket.next_retry_time = now_time() + CFG.TEXTURE_RETRY_COOLDOWN
         end
+    end, function()
+        return bucket.load_gen ~= gen
     end)
 end
 
@@ -373,19 +402,22 @@ local function get_active_textures(style_id)
     return nil
 end
 
-local manager = {}
-
 manager.invalidate_settings = function()
+    local prev_style = _settings_cache.style
     local prev_anim_mode = _settings_cache.anim_mode
     local prev_follow = _settings_cache.follow_crosshair
     _settings_cache.dirty = true
     local settings = refresh_settings_cache()
+    if prev_style ~= settings.style then
+        manager._pending_preview_hit = nil
+    end
     if prev_anim_mode ~= settings.anim_mode then
         manager.clear()
     elseif not prev_follow and settings.follow_crosshair then
         _state.snap_position = true
     end
-    if settings.enabled and settings.hitmarker_enabled then
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    if in_preview or (settings.enabled and settings.hitmarker_enabled) then
         ensure_style_loaded(settings.style)
     end
 end
@@ -401,8 +433,30 @@ end
 local _mounted_count = 0
 local _visible_count = 0
 
+local function is_live_hud_ready()
+    local ui = Managers and Managers.ui
+    if ui and type(ui.get_hud) == "function" then
+        local ok, hud = pcall(ui.get_hud, ui)
+        if ok then
+            if not hud or type(hud.element) ~= "function" then
+                return false
+            end
+            local elem = hud:element("HudHitKillHitmarker")
+            if not elem then
+                return false
+            end
+            local vis = hud._currently_visible_elements
+            if vis then
+                return vis.HudHitKillHitmarker == true
+            end
+            return true
+        end
+    end
+    return _mounted_count > 0 and _visible_count > 0
+end
+
 manager.is_ready_for_override = function()
-    if _mounted_count <= 0 or _visible_count <= 0 or (HKS.is_enabled and not HKS:is_enabled()) then
+    if not is_live_hud_ready() or (HKS.is_enabled and not HKS:is_enabled()) then
         return false
     end
     if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
@@ -418,7 +472,25 @@ manager.is_ready_for_override = function()
     return get_active_textures(settings.style) ~= nil
 end
 
+manager.set_last_report_handled = function(handled, attack_result)
+    manager._last_report_handled = handled == true
+    manager._last_report_result = attack_result
+end
+
+manager.is_current_report_handled = function(hit_report_array)
+    if type(hit_report_array) ~= "table" or hit_report_array[1] == nil then
+        return true
+    end
+    if manager._last_report_handled == false then
+        if manager._last_report_result == nil or hit_report_array[3] == manager._last_report_result then
+            return false
+        end
+    end
+    return true
+end
+
 manager.clear = function()
+    manager._pending_preview_hit = nil
     _state.active = false
     _state.elapsed = 0
     _state.start_time = 0
@@ -593,6 +665,7 @@ manager.clear_live = function()
 end
 
 manager.end_preview = function()
+    manager._pending_preview_hit = nil
     if not _preview_state_backup then
         return
     end
@@ -600,30 +673,58 @@ manager.end_preview = function()
     _preview_state_backup = nil
 end
 
+manager.clear_textures = function()
+    _last_ready_style = nil
+    for _, bucket in pairs(_style_caches) do
+        bucket.state = "idle"
+        bucket.next_retry_time = 0
+        bucket.loading_since = 0
+        bucket.load_gen = (bucket.load_gen or 0) + 1
+        for k in pairs(bucket.textures) do
+            bucket.textures[k] = nil
+        end
+    end
+end
+
 manager.push_hit = function(shape, color_key, priority, is_boss_kill, is_kill, impact_weight)
     local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
     local preview_force = in_preview and HKS.get_settings_preview_tab and HKS.get_settings_preview_tab() == "hitmarker"
-    if (not in_preview) and (_mounted_count <= 0 or _visible_count <= 0) then
-        return
+    if (not in_preview) and not is_live_hud_ready() then
+        return false
     end
     local settings = refresh_settings_cache()
     if not preview_force and (not settings.enabled or not settings.hitmarker_enabled) then
-        return
+        return false
     end
     if is_hub_mode() then
-        return
+        return false
     end
 
     ensure_style_loaded(settings.style)
     if get_active_textures(settings.style) == nil then
-        return
+        if in_preview then
+            local resolved = resolve_style_id(settings.style)
+            local bucket = _style_caches[resolved]
+            manager._pending_preview_hit = {
+                style = resolved,
+                gen = bucket and bucket.load_gen or 0,
+                args = {shape, color_key, priority, is_boss_kill, is_kill, impact_weight},
+            }
+        end
+        return false
+    end
+    if in_preview then
+        manager._pending_preview_hit = nil
     end
 
     local now = now_time()
     local incoming_prio = tonumber(priority) or 0
     local lock_window = _state.lock_window or CFG.PRIORITY_LOCK_HIT
-    if _state.active and (now - _state.start_time) < lock_window and incoming_prio < _state.priority then
-        return
+    local elapsed_since_start = now - _state.start_time
+    if _state.active and elapsed_since_start >= 0
+        and elapsed_since_start < lock_window and incoming_prio < _state.priority then
+        -- 更高优先级的自定义 Hitmarker 仍在锁窗内显示，已覆盖本次较低优先级命中。
+        return true
     end
 
     local resolved_shape = CFG.SHAPE_KEYS[shape] and shape or "normal"
@@ -746,6 +847,7 @@ manager.push_hit = function(shape, color_key, priority, is_boss_kill, is_kill, i
     _state.duration = duration
     _state.flash_strength = flash_strength
     _state.snap_position = not was_active
+    return true
 end
 
 HKS.HitKillHitmarkerManager = manager
@@ -987,13 +1089,18 @@ end
 local HudHitKillHitmarker = class("HudHitKillHitmarker", "HudElementBase")
 
 HudHitKillHitmarker.init = function(self, parent, draw_layer, start_scale)
-    HudHitKillHitmarker.super.init(self, parent, draw_layer, start_scale, definitions)
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    local base_layer = tonumber(draw_layer) or 0
+    self._hks_base_draw_layer = base_layer
+    local effective_layer = is_preview_host and base_layer
+        or (HKS.resolve_hud_draw_layer and HKS.resolve_hud_draw_layer("HudHitKillHitmarker", base_layer)
+            or math.max(base_layer, CFG.LIVE_DRAW_LAYER))
+    HudHitKillHitmarker.super.init(self, parent, effective_layer, start_scale, definitions)
     self._crosshair_position_x = 0
     self._crosshair_position_y = 0
     self._was_active = false
     self._has_active_content = false
     self._is_visible = false
-    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
     if not is_preview_host then
         _mounted_count = _mounted_count + 1
     end
@@ -1038,6 +1145,12 @@ HudHitKillHitmarker.update = function(self, dt, t, ui_renderer, render_settings,
     if HKS.should_hud_run and not HKS.should_hud_run(self) then
         return
     end
+    local is_preview_host = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
+    if not is_preview_host and not self._is_visible then
+        self._is_visible = true
+        _visible_count = _visible_count + 1
+        _state.snap_position = true
+    end
     local settings = refresh_settings_cache()
     local widget = self._widgets_by_name.hitmarker
     local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
@@ -1054,6 +1167,16 @@ HudHitKillHitmarker.update = function(self, dt, t, ui_renderer, render_settings,
     end
 
     if not _state.active and not _state.echo_active then
+        if in_preview and manager._pending_preview_hit then
+            local resolved = resolve_style_id(settings.style)
+            local bucket = _style_caches[resolved]
+            if bucket and bucket.state ~= "ready" and can_retry_bucket(bucket, now_time()) then
+                ensure_style_loaded(resolved)
+                if manager._pending_preview_hit and manager._pending_preview_hit.style == resolved then
+                    manager._pending_preview_hit.gen = bucket.load_gen or 0
+                end
+            end
+        end
         if self._was_active then
             clear_widget(widget)
             self._was_active = false
@@ -1196,7 +1319,11 @@ local function read_live_crosshair_offset(self)
             dy = (tonumber(cp[2]) or 0) - (tonumber(sp[2]) or 0)
         end
     end
-    return dx + wx, dy + wy
+    local ox, oy = dx + wx, dy + wy
+    if ox ~= ox or oy ~= oy or math.abs(ox) > 10000 or math.abs(oy) > 10000 then
+        return nil, nil
+    end
+    return ox, oy
 end
 
 HudHitKillHitmarker._draw_widgets = function(self, dt, t, input_service, ui_renderer, render_settings)

@@ -4,8 +4,8 @@ return {
         ["zh-cn"] = "命中/击杀音效",
     },
     mod_description = {
-        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.2{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
-        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.2{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
+        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, custom Slug HUD fonts, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.3{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
+        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、自定义 Slug 战地风格字体、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.3{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
     },
     -- 主开关
     enabled = {
@@ -2184,8 +2184,8 @@ return {
         ["zh-cn"] = "BF4 文字击杀信息在屏幕上的垂直位置（0%% 底部，50%% 正中，100%% 顶部）。",
     },
     ui_desc_lobby_bgm_volume = {
-        en = "Volume for Mourningstar hub custom BGM and BGM preview audition (0%% to 100%%), scaled by Darktide's Music slider. Adjusts live without restarting the track.",
-        ["zh-cn"] = "控制哀星号大厅自定义 BGM 与本页试听的音量（0%%–100%%），与游戏内音乐总音量联动，拖动时实时平滑生效不切歌。",
+        en = "Volume for Mourningstar hub custom BGM and BGM preview audition (0%% to 100%%), scaled by Darktide's Music slider. Adjusts live in hub/gameplay without restarting; re-applies automatically in the main menu.",
+        ["zh-cn"] = "控制哀星号大厅自定义 BGM 与本页试听的音量（0%%–100%%），与游戏内音乐总音量联动；大厅与局内拖动实时生效不切歌，主菜单内松手后自动按新音量重播。",
     },
     ui_sample_victim_normal = {
         en = "Scab Shooter",
@@ -2218,5 +2218,218 @@ return {
     ui_sample_weapon_boss = {
         en = "Thunder Hammer",
         ["zh-cn"] = "雷霆战锤",
+    },
+    -- Custom Slug Fonts (v1.6.3)
+    custom_fonts_settings = {
+        en = "Custom HUD Fonts",
+        ["zh-cn"] = "自定义文字字体设置",
+    },
+    font_bf4_style = {
+        en = "BF4 Score Feed Font",
+        ["zh-cn"] = "战地 4 计分流字体",
+    },
+    font_bf4_style_tooltip = {
+        en = "Select the font used for Battlefield 4 text kill feed & score tally (only affects this mod, never touches game or other mod text). Auto Match uses BF4 Tactical (Rajdhani).",
+        ["zh-cn"] = "选择战地 4 文字击杀信息与总分栏使用的字体（仅影响本 Mod 自身文字，绝不修改游戏原生或其他 Mod 字体）。自动匹配默认使用战地 4 战术体（Rajdhani）。",
+    },
+    font_bf5_style = {
+        en = "BF5 Center Text Font",
+        ["zh-cn"] = "战地 5 居中文字字体",
+    },
+    font_bf5_style_tooltip = {
+        en = "Select the font used for Battlefield V centered kill/score/bonus text (only affects this mod). Auto Match uses BF5 Geometric (Jost SemiBold + Medium dual weight).",
+        ["zh-cn"] = "选择战地 5 居中三层击杀/总分/加分文字使用的字体（仅影响本 Mod）。自动匹配默认使用战地 5 几何体（Jost 双字重）。",
+    },
+    font_bf1_style = {
+        en = "BF1 Kill Banner Font",
+        ["zh-cn"] = "战地 1 战报横幅字体",
+    },
+    font_bf1_style_tooltip = {
+        en = "Select the font used for Battlefield 1 kill banner enemy/weapon/value text (only affects this mod). Auto Match uses BF5/BF1 Geometric (Jost).",
+        ["zh-cn"] = "选择战地 1 双格战报横幅中敌人名、武器名与分值使用的字体（仅影响本 Mod）。自动匹配默认使用战地 5/1 几何体（Jost）。",
+    },
+    font_cjk_fallback = {
+        en = "Chinese / CJK Font Layer",
+        ["zh-cn"] = "中文字体回退策略",
+    },
+    font_cjk_fallback_tooltip = {
+        en = "Controls the CJK layer paired with custom Latin/digit fonts. Rare glyphs and other languages always fall back cleanly to Darktide's native locale font so missing boxes never appear.",
+        ["zh-cn"] = "控制与战地英数字体混排时使用的中文字体层（未来荧黑窄体/标准体或暗潮原生黑体）。任何生僻字与其他语言始终由暗潮原生字库兜底，绝不出现方框缺字。",
+    },
+    font_style_auto = {
+        en = "Auto Match (Recommended)",
+        ["zh-cn"] = "自动匹配风格（推荐）",
+    },
+    font_style_game_default = {
+        en = "Game Default (Proxima Nova)",
+        ["zh-cn"] = "游戏默认 (Proxima Nova)",
+    },
+    font_style_bf4 = {
+        en = "BF4 Tactical (Rajdhani)",
+        ["zh-cn"] = "战地 4 战术体 (Rajdhani)",
+    },
+    font_style_bf5 = {
+        en = "BF5 / BF1 Geometric (Jost)",
+        ["zh-cn"] = "战地 5/1 几何体 (Jost)",
+    },
+    font_style_custom = {
+        en = "Custom (UserFonts .slug)",
+        ["zh-cn"] = "用户自定义 (UserFonts)",
+    },
+    font_cjk_auto = {
+        en = "Auto Match (Glow Sans)",
+        ["zh-cn"] = "跟随风格自动匹配（未来荧黑）",
+    },
+    font_cjk_native = {
+        en = "Darktide Native (Lightweight)",
+        ["zh-cn"] = "暗潮原生黑体（最轻量）",
+    },
+    font_cjk_glow_condensed = {
+        en = "Glow Sans Condensed (BF4)",
+        ["zh-cn"] = "未来荧黑·窄体（BF4 搭配）",
+    },
+    font_cjk_glow_normal = {
+        en = "Glow Sans Normal (BF5/BF1)",
+        ["zh-cn"] = "未来荧黑·标准（BF5/BF1 搭配）",
+    },
+    font_cjk_custom = {
+        en = "Custom CJK (UserFonts .slug)",
+        ["zh-cn"] = "用户自定义中文 (UserFonts)",
+    },
+    ui_cat_fonts = {
+        en = "Custom Fonts",
+        ["zh-cn"] = "自定义字体",
+    },
+    ui_cat_fonts_sub = {
+        en = "BF4 / BF5 / BF1 Slug HUD typography & UserFonts",
+        ["zh-cn"] = "BF4 / BF5 / BF1 战地风格字体与 UserFonts 扩展",
+    },
+    ui_sec_font_styles = {
+        en = "MOD HUD FONT STYLES",
+        ["zh-cn"] = "Mod 局内文字字体配置",
+    },
+    ui_sec_font_user_diag = {
+        en = "FONT BACKEND & USERFONTS",
+        ["zh-cn"] = "字体后端与 UserFonts 诊断",
+    },
+    ui_diag_fonts = {
+        en = "Slug Font Backend",
+        ["zh-cn"] = "Slug 字体后端状态",
+    },
+    ui_diag_fonts_desc = {
+        en = "Shows whether SimpleAssets Slug font loading is active and how many built-in .slug fonts are ready.",
+        ["zh-cn"] = "显示 SimpleAssets Slug 字体加载接口是否可用，以及内置 .slug 字体的异步就绪数量。",
+    },
+    ui_diag_user_fonts = {
+        en = "UserFonts Detected",
+        ["zh-cn"] = "UserFonts 检测结果",
+    },
+    ui_diag_user_fonts_desc = {
+        en = "Shows custom .slug files detected in Hit_Kill_Sounds/UserFonts/ (via fonts.txt or custom_latin.slug / custom_cjk.slug).",
+        ["zh-cn"] = "显示在 Hit_Kill_Sounds/UserFonts/ 中检测到的自定义 .slug 文件（支持 fonts.txt 清单或 custom_latin.slug / custom_cjk.slug）。",
+    },
+    ui_action_rescan_fonts = {
+        en = "Rescan UserFonts Folder",
+        ["zh-cn"] = "重新扫描 UserFonts 目录",
+    },
+    ui_action_rescan_fonts_desc = {
+        en = "Re-reads Hit_Kill_Sounds/UserFonts/fonts.txt and probes .slug files immediately without restarting the game.",
+        ["zh-cn"] = "重新读取 Hit_Kill_Sounds/UserFonts/fonts.txt 并校验 .slug 文件头，无需重启游戏即可热加载并刷新右侧预览。",
+    },
+    ui_font_preview_title = {
+        en = "CUSTOM FONT LIVE PREVIEW",
+        ["zh-cn"] = "自定义字体实时预览",
+    },
+    ui_font_preview_meta = {
+        en = "Target: %s   |   Status: %s",
+        ["zh-cn"] = "当前预览：%s   |   状态：%s",
+    },
+    ui_font_preview_sample = {
+        en = "This is a custom font preview sample\nFor now, you can think of it that way\nYaoguang, light the way ahead!\nDarktide Kill Feedback Mod\nHit_Kill_Sounds %s\nAuthor: m4a1_death-Dawn\nHave fun and good hunting!",
+        ["zh-cn"] = "这是一段自定义字体测试文本\n你暂时，可以这么理解\n瑶光，照亮前方！\n暗潮击杀反馈Mod\nHit_Kill_Sounds %s\n作者：m4a1_death-Dawn\n祝各位玩的愉快",
+    },
+    ui_font_preview_footer = {
+        en = "Settings UI stays in Darktide native font; only this mod's HUD text uses custom fonts.",
+        ["zh-cn"] = "注：/hks 设置界面保持游戏原生字体；自定义字体仅作用于本 Mod 局内文字信息。",
+    },
+    ui_font_prev_bf4 = {
+        en = "BF4 Feed",
+        ["zh-cn"] = "BF4 计分流",
+    },
+    ui_font_prev_bf5 = {
+        en = "BF5 Text",
+        ["zh-cn"] = "BF5 文字",
+    },
+    ui_font_prev_bf1 = {
+        en = "BF1 Banner",
+        ["zh-cn"] = "BF1 战报",
+    },
+    ui_font_state_native = {
+        en = "Game Default",
+        ["zh-cn"] = "游戏默认",
+    },
+    ui_font_state_custom = {
+        en = "Custom Slug Active",
+        ["zh-cn"] = "自定义 Slug 已生效",
+    },
+    ui_font_state_loading = {
+        en = "Loading .slug...",
+        ["zh-cn"] = "正在异步加载 .slug...",
+    },
+    ui_font_state_failed = {
+        en = "Load Failed (Fallback)",
+        ["zh-cn"] = "加载失败（已回退原生）",
+    },
+    ui_font_state_missing = {
+        en = "Custom .slug Not Found (Fallback)",
+        ["zh-cn"] = "未检测到自定义 .slug（已回退原生）",
+    },
+    ui_diag_fonts_val_ok = {
+        en = "SimpleAssets Slug: OK   |   Built-in: %s/%s",
+        ["zh-cn"] = "SimpleAssets Slug：正常   |   内置：%s/%s",
+    },
+    ui_diag_fonts_val_warn = {
+        en = "SimpleAssets Slug: OK   |   Built-in: %s/%s (Failed: %s)",
+        ["zh-cn"] = "SimpleAssets Slug：正常   |   内置：%s/%s（失败：%s）",
+    },
+    ui_diag_fonts_val_unavail = {
+        en = "SimpleAssets Slug: Unavailable (Game Default)",
+        ["zh-cn"] = "SimpleAssets Slug：不可用（已回退游戏默认）",
+    },
+    ui_diag_user_fonts_val = {
+        en = "Latin: %s   |   CJK: %s",
+        ["zh-cn"] = "英数：%s   |   中文：%s",
+    },
+    ui_diag_user_fonts_val_warn = {
+        en = "Latin: %s   |   CJK: %s   |   Warnings: %s",
+        ["zh-cn"] = "英数：%s   |   中文：%s   |   警告：%s",
+    },
+    ui_diag_user_fonts_blocked = {
+        en = "Blocked by symlink / path safety check",
+        ["zh-cn"] = "已被符号链接或路径安全校验拦截",
+    },
+    hud_draw_layer = {
+        en = "HUD Overlay Layer",
+        ["zh-cn"] = "HUD 显示层级",
+    },
+    hud_draw_layer_tooltip = {
+        en = "Adjusts the render layer of all Hit/Kill Sounds icons, text feeds, and custom hitmarker in real time to prevent game HUDs or other mods' UI from covering them (never covers ESC menus or cutscene fades).",
+        ["zh-cn"] = "实时调整本 Mod 全部击杀图标、文字击杀信息与自定义 Hitmarker 的渲染层级，防止被游戏自带 HUD 或其他 Mod 的界面遮盖（不会遮挡系统菜单或过场黑屏）。",
+    },
+    hud_draw_layer_default = {
+        en = "Default (Standard)",
+        ["zh-cn"] = "默认（标准层级）",
+    },
+    hud_draw_layer_above_hud = {
+        en = "Above Game HUD (380)",
+        ["zh-cn"] = "高于常规 HUD (380)",
+    },
+    hud_draw_layer_above_overlays = {
+        en = "Above Overlays & Mods (520)",
+        ["zh-cn"] = "高于面板与多数 Mod (520)",
+    },
+    hud_draw_layer_topmost = {
+        en = "HUD Topmost (960)",
+        ["zh-cn"] = "HUD 置顶 (960)",
     },
 }

@@ -515,7 +515,9 @@ local function dispatch_legacy(request)
     )
     log_legacy_diagnostic_once()
 
-    local ok, played = pcall(legacy_play_file, request.legacy_path, request.track_id, request.volume)
+    local ok, played = pcall(legacy_play_file, request.legacy_path, request.track_id, request.volume, function()
+        statistics.playback_failed = statistics.playback_failed + 1
+    end)
 
     return ok and played ~= false
 end

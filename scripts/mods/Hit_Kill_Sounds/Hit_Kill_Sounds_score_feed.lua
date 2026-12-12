@@ -36,8 +36,8 @@ local KILL_MAIN_EVENTS = {
 local EVENT_COLORS = {
     bf4_feed_enemy_killed = {255, 224, 238, 250},
     bf4_feed_headshot_bonus = {255, 255, 228, 96},
-    bf4_feed_elite_killed = {255, 255, 210, 75},
-    bf4_feed_special_killed = {255, 255, 150, 45},
+    bf4_feed_elite_killed = {255, 255, 210, 55},
+    bf4_feed_special_killed = {255, 220, 70, 255},
     bf4_feed_boss_killed = {255, 255, 86, 78},
     bf4_feed_multikill_bonus = {255, 255, 168, 42},
 }

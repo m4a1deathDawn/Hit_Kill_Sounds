@@ -16,8 +16,13 @@ local Defs = HKS.HitKillSoundsSettingsViewDefs
 
 local COLORS = Defs.COLORS
 local LAYOUT = Defs.LAYOUT
-local MOD_VERSION = "v1.6.2"
+local MOD_VERSION = "v1.6.3"
 local MOD_AUTHOR = "m4a1_death-Dawn"
+local FONT_PREVIEW_TARGETS = {
+    {id = "bf4", loc = "ui_font_prev_bf4", tab = "bf4_feed", sub = "BF5"},
+    {id = "bf5", loc = "ui_font_prev_bf5", tab = "icons", sub = "BF5"},
+    {id = "bf1", loc = "ui_font_prev_bf1", tab = "icons", sub = "BF1"},
+}
 
 local SIM_HIT_EVENTS = {
     {event = "hit_normal", loc = "ui_sim_hit_normal"},
@@ -76,6 +81,8 @@ HitKillSoundsSettingsView.init = function(self, settings, context)
     -- Initialize ALL derived fields BEFORE super.init (on_enter runs synchronously when package == nil).
     self._active_tab = "icons"
     self._icon_subtab = get_setting("kill_icon_style") or "BF5"
+    self._font_preview_target = "bf4"
+    self._font_preview_rev = -1
     self._expanded_color_id = nil
     self._hovered_item = nil
     self._contrast_mode = "transparent" -- "transparent" | "dark" | "light"
@@ -213,6 +220,7 @@ HitKillSoundsSettingsView.on_enter = function(self)
     self:_bind_static_callbacks()
     self:_create_calib_sliders()
     self:_refresh_static_labels()
+    self:_refresh_font_preview_card()
     self:_rebuild_settings_list(true)
     self:_refresh_inspector(nil)
     self:_refresh_summary()
@@ -227,18 +235,27 @@ HitKillSoundsSettingsView.on_enter = function(self)
 end
 
 HitKillSoundsSettingsView.on_exit = function(self)
-    self:_destroy_dynamic_widgets(self._list_rows)
-    self:_destroy_dynamic_widgets(self._modal_widgets)
-    self:_destroy_dynamic_widgets(self._calib_sliders)
+    if self._preview_started then
+        self._preview_started = false
+        pcall(Preview.stop, self._ui_renderer)
+    end
+    pcall(self._destroy_dynamic_widgets, self, self._list_rows)
+    pcall(self._destroy_dynamic_widgets, self, self._modal_widgets)
+    pcall(self._destroy_dynamic_widgets, self, self._calib_sliders)
     self._list_rows = {}
     self._modal_widgets = {}
     self._calib_sliders = {}
-    self:_destroy_list_resource_renderer()
+    pcall(self._destroy_list_resource_renderer, self)
+    HitKillSoundsSettingsView.super.on_exit(self)
+end
+
+HitKillSoundsSettingsView.destroy = function(self)
     if self._preview_started then
         self._preview_started = false
-        Preview.stop(self._ui_renderer)
+        pcall(Preview.stop, self._ui_renderer)
     end
-    HitKillSoundsSettingsView.super.on_exit(self)
+    pcall(self._destroy_list_resource_renderer, self)
+    HitKillSoundsSettingsView.super.destroy(self)
 end
 
 HitKillSoundsSettingsView.on_resolution_modified = function(self, scale)
@@ -261,6 +278,24 @@ HitKillSoundsSettingsView._destroy_dynamic_widgets = function(self, list)
     end
 end
 
+HitKillSoundsSettingsView._sync_preview_context = function(self)
+    if self._calibration_mode and self._calib_target then
+        if self._calib_target == "bf4_feed" then
+            Preview.set_context("bf4_feed", self._icon_subtab)
+        elseif self._calib_target == "hitmarker" then
+            Preview.set_context("hitmarker", self._icon_subtab)
+        else
+            Preview.set_context("icons", self._calib_target)
+        end
+        return
+    end
+    if self._active_tab == "fonts" then
+        self:_sync_font_tab_context()
+        return
+    end
+    Preview.set_context(self._active_tab, self._icon_subtab)
+end
+
 HitKillSoundsSettingsView._set_setting = function(self, id, val, silent_sync)
     if HKS and HKS.set then
         HKS:set(id, val, true)
@@ -276,7 +311,7 @@ HitKillSoundsSettingsView._set_setting = function(self, id, val, silent_sync)
     if not silent_sync then
         self._sync_flash_t = 0.8
     end
-    Preview.set_context(self._active_tab, self._icon_subtab)
+    self:_sync_preview_context()
     self:_refresh_static_labels()
     self:_refresh_summary()
     self:_refresh_list_values()
@@ -324,10 +359,18 @@ HitKillSoundsSettingsView._bind_static_callbacks = function(self)
                 if cat.id == "icons" then
                     self._icon_subtab = get_setting("kill_icon_style") or "BF5"
                 end
-                Preview.set_context(self._active_tab, self._icon_subtab)
+                if cat.id == "fonts" then
+                    Preview.clear_visuals()
+                    self:_sync_font_tab_context()
+                    self:_refresh_font_preview_card()
+                else
+                    Preview.set_context(self._active_tab, self._icon_subtab)
+                end
                 self:_refresh_static_labels()
                 self:_rebuild_settings_list(true)
-                Preview.trigger_event(self:_pick_smart_event(), false, {keep_streak = true, bypass_filter = true})
+                if cat.id ~= "fonts" then
+                    Preview.trigger_event(self:_pick_smart_event(), false, {keep_streak = true, bypass_filter = true})
+                end
             end
         end
     end
@@ -344,6 +387,18 @@ HitKillSoundsSettingsView._bind_static_callbacks = function(self)
                 self:_refresh_static_labels()
                 self:_rebuild_settings_list(true)
                 Preview.trigger_event("kill_headshot", false, {keep_streak = true, bypass_filter = true})
+            end
+        end
+    end
+
+    for i = 1, #FONT_PREVIEW_TARGETS do
+        local ft = FONT_PREVIEW_TARGETS[i]
+        local btn = w["font_prev_btn_" .. i]
+        if btn then
+            btn.content.hotspot.pressed_callback = function()
+                self._font_preview_target = ft.id
+                self:_sync_font_tab_context()
+                self:_refresh_font_preview_card()
             end
         end
     end
@@ -405,14 +460,10 @@ HitKillSoundsSettingsView._bind_static_callbacks = function(self)
         local tid = CALIB_TARGETS[i].id
         w["calib_target_" .. i].content.hotspot.pressed_callback = function()
             self._calib_target = tid
-            if tid == "bf4_feed" then
-                Preview.set_context("bf4_feed", self._icon_subtab)
-            elseif tid == "hitmarker" then
-                Preview.set_context("hitmarker", self._icon_subtab)
-            else
+            if tid ~= "bf4_feed" and tid ~= "hitmarker" then
                 self._icon_subtab = tid
-                Preview.set_context("icons", tid)
             end
+            self:_sync_preview_context()
             self:_refresh_calib_dock()
             Preview.trigger_event(tid == "hitmarker" and "hit_crit" or "kill_headshot", false, {keep_streak = true, bypass_filter = true})
         end
@@ -466,7 +517,26 @@ HitKillSoundsSettingsView._create_calib_sliders = function(self)
     end
 end
 
+HitKillSoundsSettingsView._sync_font_tab_context = function(self)
+    local target_id = self._font_preview_target or "bf4"
+    local ft = FONT_PREVIEW_TARGETS[1]
+    for i = 1, #FONT_PREVIEW_TARGETS do
+        if FONT_PREVIEW_TARGETS[i].id == target_id then
+            ft = FONT_PREVIEW_TARGETS[i]
+            break
+        end
+    end
+    if ft then
+        Preview.set_context(ft.tab, ft.sub)
+    end
+end
+
 HitKillSoundsSettingsView._resolve_default_calib_target = function(self)
+    if self._active_tab == "fonts" then
+        if self._font_preview_target == "bf4" then return "bf4_feed" end
+        if self._font_preview_target == "bf1" then return "BF1" end
+        return "BF5"
+    end
     if self._active_tab == "bf4_feed" then return "bf4_feed" end
     if self._active_tab == "hitmarker" then return "hitmarker" end
     if self._active_tab == "icons" then return self._icon_subtab or "BF5" end
@@ -482,17 +552,14 @@ HitKillSoundsSettingsView._toggle_calibration = function(self, enable)
     if next_val then
         self:_close_modal()
         self._calib_target = self:_resolve_default_calib_target()
-        if self._calib_target == "bf4_feed" then
-            Preview.set_context("bf4_feed", self._icon_subtab)
-        elseif self._calib_target == "hitmarker" then
-            Preview.set_context("hitmarker", self._icon_subtab)
-        else
-            Preview.set_context("icons", self._calib_target)
-        end
+        self:_sync_preview_context()
         self:_refresh_calib_dock()
         Preview.trigger_event(self._calib_target == "hitmarker" and "hit_crit" or "kill_headshot", false, {keep_streak = true, bypass_filter = true})
     else
-        Preview.set_context(self._active_tab, self._icon_subtab)
+        if self._active_tab == "fonts" then
+            Preview.clear_visuals()
+        end
+        self:_sync_preview_context()
         self:_refresh_static_labels()
         self:_refresh_list_values()
     end
@@ -598,6 +665,69 @@ HitKillSoundsSettingsView._refresh_static_labels = function(self)
     w.bottom_bar.content.legend_text = loc("ui_bottom_legend")
     w.bottom_bar.content.sync_text = loc("ui_sync_status")
     w.modal_window.content.close_text = loc("ui_btn_close_short")
+    self:_refresh_font_preview_card()
+end
+
+HitKillSoundsSettingsView._refresh_font_preview_card = function(self)
+    local w = self._widgets_by_name
+    local card = w and w.font_preview_card
+    if not card then
+        return
+    end
+    local target_id = self._font_preview_target or "bf4"
+    local fb = HKS.HitKillSoundsFontBackend
+    local main_font = "proxima_nova_bold"
+    local num_font = "proxima_nova_bold"
+    local main_prof = nil
+    local num_prof = nil
+    local info = nil
+    if fb and fb.resolve_font then
+        main_font, main_prof = fb.resolve_font(target_id, "main")
+        local num_role = target_id == "bf4" and "tally" or (target_id == "bf5" and "total" or "main")
+        num_font, num_prof = fb.resolve_font(target_id, num_role)
+        info = fb.get_active_label_info and fb.get_active_label_info(target_id) or nil
+        self._font_preview_rev = fb.get_revision and fb.get_revision() or self._font_preview_rev
+    end
+
+    card.content.card_title = loc("ui_font_preview_title")
+    card.content.sample_body = HKS:localize("ui_font_preview_sample", MOD_VERSION)
+    card.content.sample_numbers = "+100   +250   1,250"
+    card.content.card_footer = loc("ui_font_preview_footer")
+
+    local overall = info and info.overall_status or (main_font == "proxima_nova_bold" and "native" or "custom")
+    local status_loc = "ui_font_state_native"
+    if overall == "custom" then
+        status_loc = "ui_font_state_custom"
+    elseif overall == "loading" then
+        status_loc = "ui_font_state_loading"
+    elseif overall == "failed" then
+        status_loc = "ui_font_state_failed"
+    elseif overall == "custom_missing" then
+        status_loc = "ui_font_state_missing"
+    end
+    local status_str = loc(status_loc)
+    local target_loc = target_id == "bf4" and "ui_font_prev_bf4"
+        or (target_id == "bf5" and "ui_font_prev_bf5" or "ui_font_prev_bf1")
+    card.content.active_meta = HKS:localize("ui_font_preview_meta", loc(target_loc), status_str)
+
+    local body_st = card.style.sample_body
+    body_st.font_type = main_font
+    body_st.font_size = math.max(16, math.floor(24 * (main_prof and main_prof.size_scale or 1) + 0.5))
+    body_st.character_spacing = main_prof and main_prof.character_spacing or 0
+
+    local num_st = card.style.sample_numbers
+    num_st.font_type = num_font
+    num_st.font_size = math.max(24, math.floor(38 * (num_prof and num_prof.size_scale or 1) + 0.5))
+    num_st.character_spacing = num_prof and num_prof.character_spacing or 0
+
+    for i = 1, #FONT_PREVIEW_TARGETS do
+        local ft = FONT_PREVIEW_TARGETS[i]
+        local btn = w["font_prev_btn_" .. i]
+        if btn then
+            btn.content.text = loc(ft.loc)
+            btn.content.is_selected = (target_id == ft.id)
+        end
+    end
 end
 
 HitKillSoundsSettingsView._refresh_summary = function(self)
@@ -687,6 +817,9 @@ HitKillSoundsSettingsView._bind_row_item = function(self, entry)
         c.off_text = loc("ui_toggle_off")
         c.on_hotspot.pressed_callback = function()
             self:_set_setting(item.id, true)
+            if item.id == "hitmarker_enabled" then
+                Preview.trigger_event("hit_crit", false, {keep_streak = true, bypass_filter = true})
+            end
         end
         c.off_hotspot.pressed_callback = function()
             self:_set_setting(item.id, false)
@@ -721,6 +854,20 @@ HitKillSoundsSettingsView._bind_row_item = function(self, entry)
                 or item.id == "valorant_emblem_style" or item.id == "hitmarker_style" or item.id == "hitmarker_animation_mode"
                 or item.id == "bf4_feed_direction" or item.id == "bf4_feed_kill_line_mode" then
                 Preview.trigger_event(self:_pick_smart_event(), false, {keep_streak = true, bypass_filter = true})
+            elseif item.id == "font_bf4_style" then
+                self._font_preview_target = "bf4"
+                self:_sync_font_tab_context()
+                self:_refresh_font_preview_card()
+            elseif item.id == "font_bf5_style" then
+                self._font_preview_target = "bf5"
+                self:_sync_font_tab_context()
+                self:_refresh_font_preview_card()
+            elseif item.id == "font_bf1_style" then
+                self._font_preview_target = "bf1"
+                self:_sync_font_tab_context()
+                self:_refresh_font_preview_card()
+            elseif item.id == "font_cjk_fallback" then
+                self:_refresh_font_preview_card()
             end
         end
         c.prev_hotspot.pressed_callback = function() step_opt(-1) end
@@ -796,6 +943,10 @@ HitKillSoundsSettingsView._run_action = function(self, action)
         self:_refresh_list_values()
     elseif action == "rescan_user_audio" then
         Preview.rescan_user_audio()
+        self:_refresh_list_values()
+    elseif action == "rescan_user_fonts" then
+        Preview.rescan_user_fonts()
+        self:_refresh_font_preview_card()
         self:_refresh_list_values()
     elseif action == "test_custom_hit" then
         Preview.preview_source_sample("hit", "CUSTOM", "normal", get_setting("hit_volume"))
@@ -953,6 +1104,40 @@ HitKillSoundsSettingsView._refresh_list_values = function(self)
                         diag.simple_audio and "OK" or "Fallback",
                         diag.simple_assets and "OK" or "Fallback"
                     )
+                elseif item.info_kind == "fonts" then
+                    local fd = diag.fonts
+                    if fd and fd.backend_ok then
+                        if (fd.failed_builtin or 0) > 0 then
+                            c.info_text = HKS:localize(
+                                "ui_diag_fonts_val_warn",
+                                tostring(fd.ready_builtin or 0),
+                                tostring(fd.total_builtin or 6),
+                                tostring(fd.failed_builtin or 0)
+                            )
+                        else
+                            c.info_text = HKS:localize(
+                                "ui_diag_fonts_val_ok",
+                                tostring(fd.ready_builtin or 0),
+                                tostring(fd.total_builtin or 6)
+                            )
+                        end
+                    else
+                        c.info_text = loc("ui_diag_fonts_val_unavail")
+                    end
+                elseif item.info_kind == "user_fonts" then
+                    local fd = diag.fonts
+                    local latin_name = (fd and fd.user_latin) or "-"
+                    local cjk_name = (fd and fd.user_cjk) or "-"
+                    if fd and fd.user_security_blocked then
+                        c.info_text = loc("ui_diag_user_fonts_blocked")
+                    elseif fd and (fd.user_warnings or 0) > 0 then
+                        c.info_text = HKS:localize(
+                            "ui_diag_user_fonts_val_warn",
+                            latin_name, cjk_name, tostring(fd.user_warnings)
+                        )
+                    else
+                        c.info_text = HKS:localize("ui_diag_user_fonts_val", latin_name, cjk_name)
+                    end
                 else
                     local s = diag.summary
                     c.info_text = string.format(
@@ -1077,7 +1262,10 @@ HitKillSoundsSettingsView._execute_reset_category = function(self)
         self._icon_subtab = get_setting("kill_icon_style") or "BF5"
     end
     self:_close_modal()
-    Preview.set_context(self._active_tab, self._icon_subtab)
+    if self._active_tab == "fonts" then
+        Preview.clear_visuals()
+    end
+    self:_sync_preview_context()
     self:_refresh_static_labels()
     self:_refresh_summary()
     self:_rebuild_settings_list(false)
@@ -1307,8 +1495,8 @@ HitKillSoundsSettingsView.update = function(self, dt, t, input_service)
         end
     end
 
-    -- Auto-loop demo
-    if self._auto_loop and not self._modal_kind then
+    -- Auto-loop demo (paused on "fonts" tab so HUD icons never cover the font preview card)
+    if self._auto_loop and not self._modal_kind and self._active_tab ~= "fonts" then
         self._loop_acc = self._loop_acc + step_dt
         if self._loop_acc >= 1.45 then
             self._loop_acc = 0
@@ -1339,9 +1527,20 @@ HitKillSoundsSettingsView.update = function(self, dt, t, input_service)
         sb.style.thumb.offset[2] = 0
     end
 
+    -- Hot-refresh custom font preview card when async .slug font finishes loading
+    local fb = HKS.HitKillSoundsFontBackend
+    if fb and fb.get_revision and fb.get_revision() ~= self._font_preview_rev then
+        self:_refresh_font_preview_card()
+        if self._active_tab == "fonts" then
+            self:_refresh_list_values()
+        end
+    end
+
     -- Update the 6 REAL HUD preview instances
     local null_input = input_service and input_service:null_service()
-    Preview.update(step_dt, t, self._ui_renderer, self._render_settings, null_input, self._last_draw_layer)
+    if Preview.update(step_dt, t, self._ui_renderer, self._render_settings, null_input, self._last_draw_layer) then
+        self:_refresh_list_values()
+    end
 
     return HitKillSoundsSettingsView.super.update(self, dt, t, input_service)
 end
@@ -1368,9 +1567,14 @@ HitKillSoundsSettingsView._draw_panel_widgets = function(self, ui_renderer)
         return
     end
 
-    -- 1. Center stage backdrop & crosshair
+    -- 1. Center stage backdrop & crosshair (or Custom Font Preview Card on tab 08)
     UIWidget.draw(w.stage_backdrop, ui_renderer)
-    if self._show_crosshair then
+    if self._active_tab == "fonts" then
+        UIWidget.draw(w.font_preview_card, ui_renderer)
+        for i = 1, 3 do
+            UIWidget.draw(w["font_prev_btn_" .. i], ui_renderer)
+        end
+    elseif self._show_crosshair then
         UIWidget.draw(w.stage_crosshair, ui_renderer)
     end
 
@@ -1384,7 +1588,7 @@ HitKillSoundsSettingsView._draw_panel_widgets = function(self, ui_renderer)
 
     -- 3. Left nav
     UIWidget.draw(w.nav_panel, ui_renderer)
-    for i = 1, 7 do
+    for i = 1, #Schema.CATEGORIES do
         UIWidget.draw(w["nav_btn_" .. i], ui_renderer)
     end
     UIWidget.draw(w.nav_summary, ui_renderer)
@@ -1504,8 +1708,10 @@ HitKillSoundsSettingsView.draw = function(self, dt, t, input_service, layer)
         end
     end
 
-    -- Pass 2: 6 REAL 1:1 Darktide HUD elements (base_layer + 51..56, strictly above panels, below modals!)
-    Preview.draw(dt, t, ui_renderer, render_settings, null_input, base_layer)
+    -- Pass 2: 6 REAL 1:1 Darktide HUD elements (skipped on Tab 08 normal view so HUD never obscures font card)
+    if self._calibration_mode or self._active_tab ~= "fonts" then
+        Preview.draw(dt, t, ui_renderer, render_settings, null_input, base_layer)
+    end
 
     -- Pass 3: Active Modal Dialog (base_layer + 82..90, top-most)
     if self._modal_kind then

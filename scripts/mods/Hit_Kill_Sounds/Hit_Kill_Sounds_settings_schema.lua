@@ -117,6 +117,29 @@ local BF4_LINE_MODE_OPTIONS = {
     {value = "classic", loc = "bf4_feed_kill_line_classic"},
 }
 
+local FONT_STYLE_OPTIONS = {
+    {value = "auto", loc = "font_style_auto"},
+    {value = "game_default", loc = "font_style_game_default"},
+    {value = "bf4", loc = "font_style_bf4"},
+    {value = "bf5", loc = "font_style_bf5"},
+    {value = "custom", loc = "font_style_custom"},
+}
+
+local FONT_CJK_OPTIONS = {
+    {value = "auto", loc = "font_cjk_auto"},
+    {value = "native", loc = "font_cjk_native"},
+    {value = "glow_condensed", loc = "font_cjk_glow_condensed"},
+    {value = "glow_normal", loc = "font_cjk_glow_normal"},
+    {value = "custom", loc = "font_cjk_custom"},
+}
+
+local HUD_DRAW_LAYER_OPTIONS = {
+    {value = "default", loc = "hud_draw_layer_default"},
+    {value = "above_hud", loc = "hud_draw_layer_above_hud"},
+    {value = "above_overlays", loc = "hud_draw_layer_above_overlays"},
+    {value = "topmost", loc = "hud_draw_layer_topmost"},
+}
+
 local TACTICAL_COLOR_PRESETS = {
     {loc = "ui_color_white", rgb = {255, 255, 255}},
     {loc = "ui_color_bfv_orange", rgb = {255, 140, 20}},
@@ -249,6 +272,12 @@ local DEFAULTS = {
 
     lobby_bgm_enabled = false,
     lobby_bgm_volume = 100,
+
+    font_bf4_style = "auto",
+    font_bf5_style = "auto",
+    font_bf1_style = "auto",
+    font_cjk_fallback = "auto",
+    hud_draw_layer = "default",
 }
 
 local STYLE_PRESETS = {
@@ -483,6 +512,14 @@ local CATEGORIES = {
                         type = "toggle",
                         label_loc = "killstreak_enabled",
                         desc_loc = "ui_desc_killstreak",
+                        dim_if = is_master_off,
+                    },
+                    {
+                        id = "hud_draw_layer",
+                        type = "cycle",
+                        options = HUD_DRAW_LAYER_OPTIONS,
+                        label_loc = "hud_draw_layer",
+                        desc_loc = "hud_draw_layer_tooltip",
                         dim_if = is_master_off,
                     },
                 },
@@ -910,6 +947,31 @@ local CATEGORIES = {
                     {id = "action_rescan_user_audio", type = "action", action = "rescan_user_audio", label_loc = "ui_action_rescan", desc_loc = "ui_action_rescan_desc"},
                     {id = "action_test_custom_hit", type = "action", action = "test_custom_hit", label_loc = "ui_action_test_custom_hit", desc_loc = "ui_action_test_custom_hit_desc"},
                     {id = "action_test_custom_kill", type = "action", action = "test_custom_kill", label_loc = "ui_action_test_custom_kill", desc_loc = "ui_action_test_custom_kill_desc"},
+                },
+            },
+        },
+    },
+    {
+        id = "fonts",
+        num = "08",
+        title_loc = "ui_cat_fonts",
+        sub_loc = "ui_cat_fonts_sub",
+        sections = {
+            {
+                title_loc = "ui_sec_font_styles",
+                items = {
+                    {id = "font_bf4_style", type = "cycle", options = FONT_STYLE_OPTIONS, label_loc = "font_bf4_style", desc_loc = "font_bf4_style_tooltip", dim_if = is_master_off},
+                    {id = "font_bf5_style", type = "cycle", options = FONT_STYLE_OPTIONS, label_loc = "font_bf5_style", desc_loc = "font_bf5_style_tooltip", dim_if = is_master_off},
+                    {id = "font_bf1_style", type = "cycle", options = FONT_STYLE_OPTIONS, label_loc = "font_bf1_style", desc_loc = "font_bf1_style_tooltip", dim_if = is_master_off},
+                    {id = "font_cjk_fallback", type = "cycle", options = FONT_CJK_OPTIONS, label_loc = "font_cjk_fallback", desc_loc = "font_cjk_fallback_tooltip", dim_if = is_master_off},
+                },
+            },
+            {
+                title_loc = "ui_sec_font_user_diag",
+                items = {
+                    {id = "diag_fonts", type = "info", info_kind = "fonts", label_loc = "ui_diag_fonts", desc_loc = "ui_diag_fonts_desc"},
+                    {id = "diag_user_fonts", type = "info", info_kind = "user_fonts", label_loc = "ui_diag_user_fonts", desc_loc = "ui_diag_user_fonts_desc"},
+                    {id = "action_rescan_user_fonts", type = "action", action = "rescan_user_fonts", label_loc = "ui_action_rescan_fonts", desc_loc = "ui_action_rescan_fonts_desc"},
                 },
             },
         },

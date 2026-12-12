@@ -1,9 +1,11 @@
--- luacheck: globals get_mod Mods
+-- luacheck: globals get_mod Mods Managers
 local HKS = get_mod("Hit_Kill_Sounds")
 
 local AssetsBackend = {}
 
 local simple_assets = nil
+local held_slot_urls = {}
+local held_texture_tables = {}
 local logged_simple_bf1 = false
 local logged_legacy_bf1 = false
 local logged_simple_bf5 = false
@@ -13,6 +15,7 @@ local logged_legacy_cf = false
 local logged_simple_valorant = false
 local logged_legacy_valorant = false
 local logged_simple_hitmarker = false
+local logged_failed_hitmarker = false
 
 local function show_backend_message(message)
     if HKS.echo then
@@ -201,7 +204,10 @@ local function load_textures(paths, on_done, on_failed)
     end
 
     promise:next(function(results)
-        on_done(results)
+        local ok_done = pcall(on_done, results)
+        if not ok_done and on_failed then
+            on_failed()
+        end
     end)
     promise_catch(promise, function()
         if on_failed then on_failed() end
@@ -219,34 +225,84 @@ local function bf5_path_list(path_map)
     return paths
 end
 
+local function safe_unload_url(url)
+    if type(url) ~= "string" or url == "" then
+        return
+    end
+    if Managers and Managers.url_loader and Managers.url_loader.unload_texture then
+        pcall(Managers.url_loader.unload_texture, Managers.url_loader, url)
+    end
+end
+
+local function release_batch_url_textures(results)
+    if type(results) ~= "table" then
+        return
+    end
+    for _, data in pairs(results) do
+        if type(data) == "table" and type(data.url) == "string" and data.url ~= "" then
+            safe_unload_url(data.url)
+        end
+    end
+end
+
+-- 每个逻辑槽位最多持有 1 份 UrlLoaderManager 引用：
+-- 若本批加载了已持有的同一 URL，则立即归还本次多余引用；若替换旧 URL，则释放旧引用。
+local function adopt_slot_url(slot_id, url, adopted_urls)
+    if type(url) ~= "string" or url == "" then
+        return
+    end
+    local prev = held_slot_urls[slot_id]
+    if prev == url then
+        return
+    end
+    if prev then
+        safe_unload_url(prev)
+    end
+    held_slot_urls[slot_id] = url
+    adopted_urls[url] = (adopted_urls[url] or 0) + 1
+end
+
+-- 归还批次中所有未被槽位接管的 URL（包括失败项、已持有重复项或目录多余文件），
+-- 防止 UrlLoaderManager 引用计数泄漏以及失败缓存永久滞留。
+local function release_unadopted_batch_urls(results, adopted_urls)
+    if type(results) ~= "table" then
+        return
+    end
+    for _, data in pairs(results) do
+        if type(data) == "table" and type(data.url) == "string" and data.url ~= "" then
+            local keep = adopted_urls and adopted_urls[data.url] or 0
+            if keep > 0 then
+                adopted_urls[data.url] = keep - 1
+            else
+                safe_unload_url(data.url)
+            end
+        end
+    end
+end
+
+local function register_texture_table(textures)
+    if type(textures) == "table" then
+        held_texture_tables[textures] = true
+    end
+end
+
 local function apply_bf5_results(path_map, results, textures)
     results = results or {}
+    register_texture_table(textures)
+    local adopted_urls = {}
 
-    local normal = path_map.normal and results[path_map.normal]
-    local headshot = path_map.headshot and results[path_map.headshot]
-    local boss = path_map.boss and results[path_map.boss]
-    local circle_bold = path_map.circle_bold and results[path_map.circle_bold]
-    local circle_thin = path_map.circle_thin and results[path_map.circle_thin]
-    local circle = path_map.circle and results[path_map.circle]
+    local keys = {"normal", "headshot", "boss", "circle_bold", "circle_thin", "circle"}
+    for i = 1, #keys do
+        local key = keys[i]
+        local path = path_map[key]
+        local data = path and results[path]
+        if data and data.is_ok == true and data.texture then
+            textures[key] = data.texture
+            adopt_slot_url("bf5:" .. key, data.url, adopted_urls)
+        end
+    end
 
-    if normal and normal.is_ok ~= false and normal.texture then
-        textures.normal = normal.texture
-    end
-    if headshot and headshot.is_ok ~= false and headshot.texture then
-        textures.headshot = headshot.texture
-    end
-    if boss and boss.is_ok ~= false and boss.texture then
-        textures.boss = boss.texture
-    end
-    if circle_bold and circle_bold.is_ok ~= false and circle_bold.texture then
-        textures.circle_bold = circle_bold.texture
-    end
-    if circle_thin and circle_thin.is_ok ~= false and circle_thin.texture then
-        textures.circle_thin = circle_thin.texture
-    end
-    if circle and circle.is_ok ~= false and circle.texture then
-        textures.circle = circle.texture
-    end
+    release_unadopted_batch_urls(results, adopted_urls)
 
     textures.circle_bold = textures.circle_bold or textures.circle_thin or textures.circle
     textures.circle_thin = textures.circle_thin or textures.circle or textures.circle_bold
@@ -290,14 +346,18 @@ AssetsBackend.load_bf1_icons = function(textures, fallback, on_settled)
     end
 
     local function apply(results)
+        register_texture_table(textures)
+        local adopted_urls = {}
         local loaded = 0
         for key, path in pairs(path_by_key) do
             local data = results and (results[path] or results[BF1_TEXTURE_KEYS[key]])
             if data and data.is_ok == true and data.texture then
                 textures[key] = data.texture
+                adopt_slot_url("bf1:" .. key, data.url, adopted_urls)
                 loaded = loaded + 1
             end
         end
+        release_unadopted_batch_urls(results, adopted_urls)
         return textures.default ~= nil and textures.headshot ~= nil and textures.boss ~= nil and loaded > 0
     end
 
@@ -384,8 +444,11 @@ end
 
 local function apply_cf_results(base_path, results, textures, on_loaded)
     results = results or {}
+    register_texture_table(textures)
+    local adopted_urls = {}
 
     local max_loaded = 0
+    local had_failure = false
 
     for i = 1, 30 do
         local filename = "kill" .. i .. ".png"
@@ -394,7 +457,10 @@ local function apply_cf_results(base_path, results, textures, on_loaded)
 
         if data and data.is_ok == true and data.texture then
             textures[i] = data.texture
+            adopt_slot_url("cf:" .. i, data.url, adopted_urls)
             max_loaded = i
+        elseif data and data.is_ok == false then
+            had_failure = true
         end
     end
 
@@ -404,39 +470,50 @@ local function apply_cf_results(base_path, results, textures, on_loaded)
 
     if headshot and headshot.is_ok == true and headshot.texture then
         textures["headshot_gold"] = headshot.texture
+        adopt_slot_url("cf:headshot_gold", headshot.url, adopted_urls)
+    elseif headshot and headshot.is_ok == false then
+        had_failure = true
     end
+
+    release_unadopted_batch_urls(results, adopted_urls)
 
     if on_loaded and max_loaded > 0 then
         on_loaded(max_loaded)
     end
 
-    return max_loaded > 0 or textures["headshot_gold"] ~= nil
+    return (max_loaded > 0 or textures["headshot_gold"] ~= nil), not had_failure
 end
 
-local function load_cf_with_base(base_path, textures, on_loaded, fallback, try_existing_paths)
+local function load_cf_with_base(base_path, textures, on_loaded, fallback, try_existing_paths, on_settled)
     local existing_base_path = "mods/Hit_Kill_Sounds/cartoon_preview/kill_icon/cf/"
 
     load_textures(build_cf_paths(base_path), function(results)
-        if apply_cf_results(base_path, results, textures, on_loaded) then
+        local has_any, all_ok = apply_cf_results(base_path, results, textures, on_loaded)
+        if has_any then
             log_cf_simple()
+            if on_settled then on_settled(all_ok) end
             return
         end
 
         if try_existing_paths then
-            load_cf_with_base(existing_base_path, textures, on_loaded, fallback, false)
+            load_cf_with_base(existing_base_path, textures, on_loaded, fallback, false, on_settled)
         elseif fallback then
             fallback()
+        elseif on_settled then
+            on_settled(false)
         end
     end, function()
         if try_existing_paths then
-            load_cf_with_base(existing_base_path, textures, on_loaded, fallback, false)
+            load_cf_with_base(existing_base_path, textures, on_loaded, fallback, false, on_settled)
         elseif fallback then
             fallback()
+        elseif on_settled then
+            on_settled(false)
         end
     end)
 end
 
-AssetsBackend.load_cf_icons = function(textures, on_loaded, fallback)
+AssetsBackend.load_cf_icons = function(textures, on_loaded, fallback, on_settled)
     local function fallback_with_log()
         log_cf_legacy()
         if fallback then fallback() end
@@ -456,14 +533,16 @@ AssetsBackend.load_cf_icons = function(textures, on_loaded, fallback)
         end)
         if ok and promise and promise.next then
             promise:next(function(results)
-                if apply_cf_results(base_path, results, textures, on_loaded) then
+                local has_any, all_ok = apply_cf_results(base_path, results, textures, on_loaded)
+                if has_any then
                     log_cf_simple()
+                    if on_settled then on_settled(all_ok) end
                     return
                 end
-                load_cf_with_base(base_path, textures, on_loaded, nil, false)
+                load_cf_with_base(base_path, textures, on_loaded, nil, false, on_settled)
             end)
             promise_catch(promise, function()
-                load_cf_with_base(base_path, textures, on_loaded, nil, false)
+                load_cf_with_base(base_path, textures, on_loaded, nil, false, on_settled)
             end)
             return
         end
@@ -474,7 +553,8 @@ AssetsBackend.load_cf_icons = function(textures, on_loaded, fallback)
         textures,
         on_loaded,
         nil,
-        false
+        false,
+        on_settled
     )
 end
 
@@ -491,14 +571,18 @@ AssetsBackend.load_valorant_icons = function(textures, fallback, on_settled)
     end
 
     local function apply(results)
+        register_texture_table(textures)
+        local adopted_urls = {}
         local loaded = 0
         for key, path in pairs(path_by_key) do
             local data = results and (results[path] or results[VALORANT_TEXTURE_KEYS[key]])
             if data and data.is_ok == true and data.texture then
                 textures[key] = data.texture
+                adopt_slot_url("valorant:" .. key, data.url, adopted_urls)
                 loaded = loaded + 1
             end
         end
+        release_unadopted_batch_urls(results, adopted_urls)
         return loaded == #paths
     end
 
@@ -549,9 +633,17 @@ local function log_hitmarker_simple()
     ))
 end
 
+local function log_hitmarker_failed(reason)
+    if logged_failed_hitmarker then return end
+    logged_failed_hitmarker = true
+    if HKS and HKS.info then
+        HKS:info("%s", "[Hit_Kill_Sounds] Hitmarker texture load failed (" .. tostring(reason) .. "), will retry.")
+    end
+end
+
 AssetsBackend.HITMARKER_STYLES = HITMARKER_STYLES
 AssetsBackend.HITMARKER_TEXTURE_KEYS = HITMARKER_TEXTURE_KEYS
-AssetsBackend.load_hitmarker_icons = function(style_id, textures, on_settled)
+AssetsBackend.load_hitmarker_icons = function(style_id, textures, on_settled, is_stale_fn)
     local resolved_style = HITMARKER_STYLES[style_id] and style_id or "tactical"
     local base_path = "mods/Hit_Kill_Sounds/cartoon_preview/hitmarker/" .. resolved_style .. "/"
     local paths = {}
@@ -563,36 +655,78 @@ AssetsBackend.load_hitmarker_icons = function(style_id, textures, on_settled)
         paths[#paths + 1] = path
     end
 
-    local function fail()
+    local function fail(reason)
+        if reason then
+            log_hitmarker_failed(reason)
+        end
         if on_settled then on_settled(false) end
     end
 
     if not get_simple_assets() then
-        fail()
+        fail("SimpleAssets unavailable")
         return
     end
 
     load_textures(paths, function(results)
+        if type(is_stale_fn) == "function" and is_stale_fn() then
+            release_batch_url_textures(results)
+            return
+        end
         local loaded = 0
         local staged = {}
+        local staged_urls = {}
         for key, path in pairs(path_by_key) do
             local data = results and (results[path] or results[HITMARKER_TEXTURE_KEYS[key]])
             if data and data.is_ok == true and data.texture then
                 staged[key] = data.texture
+                staged_urls[key] = data.url
                 loaded = loaded + 1
             end
         end
 
         if loaded == #paths then
+            register_texture_table(textures)
+            local adopted_urls = {}
             for key, tex in pairs(staged) do
                 textures[key] = tex
+                adopt_slot_url("hitmarker:" .. resolved_style .. ":" .. key, staged_urls[key], adopted_urls)
             end
+            release_unadopted_batch_urls(results, adopted_urls)
+            logged_failed_hitmarker = false
             log_hitmarker_simple()
             if on_settled then on_settled(true) end
         else
-            fail()
+            release_batch_url_textures(results)
+            fail(string.format("%s: %d/%d", resolved_style, loaded, #paths))
         end
-    end, fail)
+    end, function()
+        if type(is_stale_fn) == "function" and is_stale_fn() then
+            return
+        end
+        fail(resolved_style .. ": promise rejected")
+    end)
+end
+
+AssetsBackend.track_legacy_url = function(slot_id, url, textures)
+    if type(slot_id) ~= "string" or type(url) ~= "string" or url == "" then
+        return
+    end
+    register_texture_table(textures)
+    local adopted_urls = {}
+    adopt_slot_url(slot_id, url, adopted_urls)
+end
+
+AssetsBackend.unload_all = function()
+    for slot_id, url in pairs(held_slot_urls) do
+        safe_unload_url(url)
+        held_slot_urls[slot_id] = nil
+    end
+    for tbl in pairs(held_texture_tables) do
+        for k in pairs(tbl) do
+            tbl[k] = nil
+        end
+        held_texture_tables[tbl] = nil
+    end
 end
 
 AssetsBackend.init = function()

@@ -1,0 +1,13 @@
+# Hit_Kill_Sounds UserFonts Manifest / 用户自定义字体清单
+#
+# Format / 格式（每行一条，支持 # 注释）:
+#   latin|<relative_path_to_slug>    -> 自定义英数主字体 (.slug)
+#   cjk|<relative_path_to_slug>      -> 自定义中文字体回退层 (.slug，可选)
+#
+# Example / 示例（去掉行首 # 即可生效）:
+#   latin|my_bf4_purista.slug
+#   cjk|my_chinese_font.slug
+#
+# Quick Shortcut / 快捷方式:
+#   如果不编辑本清单，也可以直接将文件命名为 custom_latin.slug 或 custom_cjk.slug 放入本目录。
+#   If you do not edit this manifest, placing custom_latin.slug or custom_cjk.slug in this folder also works.

@@ -2,9 +2,9 @@
 
 [English](README_en.md) | [简体中文](README.md)
 
-**Current version: v1.6.2**
+**Current version: v1.6.3**
 
-Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kill icon & banner HUDs** (BFV / BF1 / CF / Valorant), a **Battlefield 4-style text kill feed and score tally**, **custom audio packs (UserAudio)**, and **custom Mourningstar hub BGM** to Warhammer 40,000: Darktide.
+Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kill icon & banner HUDs** (BFV / BF1 / CF / Valorant), a **Battlefield 4-style text kill feed and score tally**, **Battlefield-style custom HUD fonts (UserFonts)**, **custom audio packs (UserAudio)**, and **custom Mourningstar hub BGM** to Warhammer 40,000: Darktide.
 
 ### Highlights
 
@@ -12,7 +12,8 @@ Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kil
 - **4 Distinct Kill Icon HUD Styles**: Battlefield V HD queued skulls (with a 12-tooth destroy-vehicle Boss gear, adaptive staggered spawning, settle-triggered thinning shockwave, staggered fade wave, and centered 3-tier BFV text kill/hit score feedback), Battlefield 1 dual-box kill banner (with vertical center-outward unfold/collapse & synchronized text compression, a unified full-card 45° left-to-right light sweep, exact all-class weapon/blitz/ability/DoT/companion attribution, and a horde-safe priority queue), CrossFire killstreak badges, and Valorant killstreak emblems with particle effects.
 - **Battlefield 4-Style Text Kill Feed**: Works standalone (no killstreak toggle required), featuring a top-down cascade, two-stage terminal typewriter transform (`[Weapon / Kill Method]` + bright red victim name), and authentic no-plus-sign cumulative tally.
 - **Custom Crosshair Hitmarker**: Opt-in lossless replacement for Darktide's native hit indicator (preserving crosshairs and third-party crosshair mods), featuring 3 built-in `512×512` dual-layer styles (Tactical Modern / Battlefield 2042 Native / Darktide Native Enhanced), 3 animation modes (default Mechanical Spread with 4-quadrant 45° radial recoil, kill echo wave, damage-scaled punch, and blocked recoil), 4 distinct shapes (normal hit, weakspot hit, normal kill, headshot kill), 5 customizable hit colors + 4 enemy-tier kill colors, `0.5–3.0x` size scaling, and live rendered crosshair tracking (compatible with third-person and dynamic crosshair mods).
-- **Standalone Visual Settings UI (with Live 1:1 Preview)**: Open via the **Open** button at the top of DMF Mod Options (automatically closing the DMF options menu so nothing obscures the panel) or `/hks` in chat (no keybind required). Displays version & author info in the top bar and includes 7 organized categories, 4 dedicated kill-icon sub-tabs, 100% bilingual option descriptions, collapsible 12-color presets + RGB sliders, a 2-column auditionable audio source picker, 5 one-click style presets, and a true 1:1 live engine HUD & audio preview with fullscreen calibration (natively adaptive across 1080p / 2K / 4K / ultrawide).
+- **Battlefield-Style Custom Slug HUD Fonts (Bilingual & Zero Missing Glyphs)**: Powered by `SimpleAssets` GPU `.slug` vector fonts and Darktide's native 4-layer fallback chain, ships SIL OFL built-in **BF4 Tactical** (`Rajdhani` dual-weight + `Glow Sans Condensed`) and **BF5 / BF1 Geometric** (`Jost` dual-weight + `Glow Sans Normal`) fonts scoped strictly to this mod's BF4 Feed, BF5 Center Text, and BF1 Banner (never altering game or other mods' text), plus a `UserFonts/` drop-in folder and dedicated `/hks` **08 Custom Fonts** live preview card.
+- **Standalone Visual Settings UI (with Live 1:1 Preview)**: Open via the **Open** button at the top of DMF Mod Options (automatically closing the DMF options menu so nothing obscures the panel) or `/hks` in chat (no keybind required). Displays version & author info in the top bar and includes 8 organized categories, 4 dedicated kill-icon sub-tabs, 100% bilingual option descriptions, collapsible 12-color presets + RGB sliders, a 2-column auditionable audio source picker, 5 one-click style presets, a live custom font preview card, and a true 1:1 live engine HUD & audio preview with fullscreen calibration (natively adaptive across 1080p / 2K / 4K / ultrawide).
 - **Zero-Lua Custom Audio**: Drop in WAV or MP3 files and edit plain-text playlists to customize hit sounds, kill sounds, and Mourningstar hub BGM without touching Lua.
 
 ### Table of Contents
@@ -22,6 +23,7 @@ Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kil
 - [Kill Icons and HUD Feedback](#kill-icons-and-hud-feedback)
 - [Supported Sound Sources](#supported-sound-sources)
 - [Custom Hit and Kill Sounds (UserAudio)](#custom-hit-and-kill-sounds-useraudio)
+- [Custom HUD Fonts (UserFonts)](#custom-hud-fonts-userfonts)
 - [Mourningstar Hub BGM](#mourningstar-hub-bgm)
 - [Troubleshooting and Update Backups](#troubleshooting-and-update-backups)
 - [Backend and Technical Notes](#backend-and-technical-notes)
@@ -34,7 +36,7 @@ Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kil
 ## Installation and Quick Start
 
 1. Make sure **DML** (Darktide Mod Loader) and **DMF** (Darktide Mod Framework) are installed and enabled.
-2. Install and enable both required dependencies: **SimpleAudio** (audio playback) and **SimpleAssets** (icon texture loading).
+2. Install and enable both required dependencies: **SimpleAudio** (audio playback) and **SimpleAssets** (icon textures & custom `.slug` font loading).
 3. Place the entire `Hit_Kill_Sounds` folder inside the game's `mods/` directory alongside `SimpleAudio` and `SimpleAssets`.
 4. Enable these mods in `mods/mod_load_order.txt`, placing `SimpleAudio` and `SimpleAssets` **before** `Hit_Kill_Sounds`:
    ```text
@@ -53,14 +55,15 @@ Adds multi-game **hit and kill sounds**, a **custom crosshair hitmarker**, **kil
 | What you want to adjust | Settings group | Notes |
 | --- | --- | --- |
 | Visual settings & 1:1 live preview | Standalone Visual Settings UI | Click the top **Open** button in DMF Mod Options or type `/hks` in chat for live preview, 5 style presets, and fullscreen calibration |
-| Master toggle & killstreak window | General Settings | Controls the master switch, independent killstreak counters, reset window (`1.0–3.0s`), and streak cap (`10–30`) |
+| Master toggle, killstreak & HUD layer | General Settings | Controls the master switch, independent killstreak counters, reset window (`1.0–3.0s`), streak cap (`10–30`), and 4 live **HUD Overlay Layer** tiers to stay above other HUDs/mods |
 | BF4 text kill feed & score tally | Battlefield 4-style Text Kill Feed | Off by default; runs standalone (no killstreak needed), with cascade direction, kill-line transform mode, weapon/victim toggles, and layout |
 | Ranged & melee hit sounds | Hit Sound Settings | Independent selectors for normal/weakspot and melee normal/weakspot hits, sharing hit volume and cooldown |
 | Normal, headshot, Elite/Special & Boss kill sounds | Kill Sound Settings | Separate normal/headshot sources and volumes, melee kill toggle, independent Elite & Special kill sound sources plus dedicated BFV vehicle-destroyed Boss kill sound when killstreak sounds are inactive (Boss on by default, follows kill volume), and CF / Valorant killstreak announcements |
 | Original game hit/kill sounds | Hit / Kill Sound Settings | Independently keep or mute Darktide's built-in hit and kill sounds |
-| DoT, companion & target filters | Matching Sound / Icon / BF4 groups | Separate controls for damage-over-time, companions (Cyber-Mastiff / Servo-Skull), and eligible enemy tiers |
+| DoT, companion & target filters | Matching Sound / Icon / BF4 groups | Separate controls for damage-over-time, companions (Cyber-Mastiff / Servo-Skull including flame DoT), and eligible enemy tiers |
 | BFV / BF1 / CF / Valorant icons | Kill Icon Settings | Switch icon style and tune opacity, size, position, colors, duration, and visual effects |
 | Custom crosshair hitmarker | Custom Hitmarker Settings | Off by default; cleanly replaces Darktide's native hit indicator with 3 styles, 3 animation modes, `0.5–3.0x` scaling, crosshair tracking, and 9 customizable hit/kill colors |
+| Battlefield-style custom HUD fonts | Custom Font Settings | Independently switch BF4 Feed, BF5 Center Text, and BF1 Banner between BF4 Tactical (`Rajdhani`), BF5/BF1 Geometric (`Jost`), CJK fallback (`Glow Sans` / game native), or `UserFonts/` custom `.slug` fonts |
 | Mourningstar hub BGM | Custom Mourningstar BGM | Off by default; plays only in the regular Mourningstar hub (`hub`) |
 | Your own hit/kill sounds | Sound source dropdowns | Choose **Custom Audio Pack** and place WAV files and playlists in `UserAudio/` |
 
@@ -94,7 +97,7 @@ Recreates Battlefield 1's iconic lower-center dual-box kill banner with three `2
 Enable directly under **Battlefield 4-style Text Kill Feed**—**no killstreak switch, sound switch, or icon switch is required**. Recreates Battlefield 4's borderless top-down cascading feed, two-stage terminal typewriter transform, and large frost-white cumulative score tally.
 
 - **Top-down cascade (default)**: Newest kills appear at the top anchor, same-batch bonuses (Headshot Bonus, Multi Kill) cascade underneath, and older batches smoothly slide downward with positional depth fade (`3.5–5.8` lines). On idle expiry, rows peel off bottom-up with staggered timing; a `Bottom-Up` direction option is also available.
-- **Authentic two-stage typewriter transform (default)**: Kill main lines type out the event confirmation first (e.g., `SPECIAL KILLED 250`, held for `0.60s`), rapidly backspace-erase over `0.08s`, and then continuously type left-to-right into cool frost-white `[Weapon / Kill Method]` + bright BF4 red `Victim Name` (`~0.22s`, while the right-hand score stays rock solid). Also supports typewriter-enabled `Direct` and `Classic` modes plus independent weapon/victim toggles, sharing BF1's exact all-class blitz/ability/weapon-explosion/DoT/companion attribution.
+- **Authentic two-stage typewriter transform (default)**: Kill main lines type out the event confirmation first (e.g., `SPECIAL KILLED 250`, with Elite in gold and Special in neon purple matching the default Hitmarker palette; held for `0.60s`), rapidly backspace-erase over `0.08s`, and then continuously type left-to-right into cool frost-white `[Weapon / Kill Method]` + bright BF4 red `Victim Name` (`~0.22s`, while the right-hand score stays rock solid). Also supports typewriter-enabled `Direct` and `Classic` modes plus independent weapon/victim toggles, sharing BF1's exact all-class blitz/ability/weapon-explosion/DoT/companion attribution.
 - **No-plus-sign scores & optional multikill bonus**: Single-row and cumulative values remain authentic plain integers without `+` (Normal `100`, Elite `200`, Special `250`, Boss `500`, Headshot Bonus `50`). Turning on **Independent Killstreak Counters** appends `MULTI KILL` rows; turning it off keeps the base kill feed, weapon/victim details, and headshot bonuses running normally. The tally features a subtle cyan glow, two-stage elastic punch (`1.0 → 1.24 → 1.0`), dynamic horizontal clearance, and synchronized exit with the final row.
 - **Note**: Displayed points are HUD-only and do not alter official mission rewards or results. If the game's own combat feed is enabled, duplicate notifications may appear.
 
@@ -224,6 +227,21 @@ headshot|Kill/headshot/headshot_01.wav
 
 ---
 
+## Custom HUD Fonts (UserFonts)
+
+Starting in `v1.6.3`, the mod bundles Battlefield-inspired GPU vector `.slug` fonts that work out of the box and apply strictly to this mod's **BF4 Score Feed**, **BF5 Center Text**, and **BF1 Kill Banner**—never modifying vanilla Darktide UI or other mods' text. The `/hks` Visual Settings UI itself stays in Darktide's native font for crisp readability.
+
+- **Built-in Open-Source Font Sets (SIL OFL 1.1)**:
+  - **BF4 Tactical**: `Rajdhani` (`SemiBold` + `Bold` dual-weight) paired with `Glow Sans SC Condensed` CJK fallback.
+  - **BF5 / BF1 Geometric**: `Jost` (`SemiBold` + `Medium` dual-weight) paired with `Glow Sans SC Normal` CJK fallback.
+  - **4-Layer Zero-Missing-Glyph Fallback**: Latin/digits primary → stylized CJK subset → Darktide's active locale native fallback → `darktide_custom_regular` (automatically rebuilt on language switches), preventing missing-glyph boxes across EN, ZH, CJK, Cyrillic, and special symbols.
+- **Drop-In Custom `.slug` Fonts (Advanced, see `UserFonts/README.txt`)**:
+  1. Compile your `.ttf`/`.otf` into `.slug` using the official Slug toolchain (`slugfont.exe`; raw `.ttf`/`.otf` files cannot be loaded directly).
+  2. Place compiled files in `Hit_Kill_Sounds/UserFonts/` named `custom_latin.slug` (primary) / `custom_cjk.slug` (optional CJK fallback), or declare them in `UserFonts/fonts.txt` using `latin|<file>.slug` / `cjk|<file>.slug`.
+  3. Open `/hks` → **08 Custom Fonts**, pick **Custom (UserFonts)**, and click **Rescan UserFonts** to hot-preview on the bilingual test card (up to 16 distinct loaded user font aliases per game session; only relative `.slug` paths with valid headers are accepted—absolute paths, `..`, and symlinks/junctions are rejected).
+
+---
+
 ## Mourningstar Hub BGM
 
 Turn on the toggle under **Custom Mourningstar BGM** (off by default). Volume ranges from `0–100`, updates live without restarting the current track, and follows the game's master and music volume. BGM plays **only in the regular Mourningstar hub (`hub`)**—never in missions, menus, the Psykhanium, or `prologue_hub`.
@@ -262,17 +280,19 @@ Leaving the hub, starting a mission, disabling BGM/master switches, or unloading
 | Custom Hitmarker not showing or still vanilla | Confirm the **Custom Hitmarker Settings** toggle is on, you are in a mission or Psykhanium (disabled in hub), and `SimpleAssets` is loaded (falls back to native until textures finish loading) |
 | CF / Valorant killstreak features inactive | Enable **Independent Killstreak Counters** in General Settings, then check style and target filters |
 | BF4 text feed does not appear | Check master toggle, BF4 text feed toggle, and BF4 target filter (**no killstreak required**; only Multi Kill rows use it) |
+| Custom HUD font does not apply or stays vanilla | Verify `SimpleAssets` load order & version; for `UserFonts/`, ensure valid compiled `.slug` headers, no symlinks/junctions, and click **Rescan UserFonts** under `/hks` → **08 Custom Fonts** |
+| Icons or text covered by game UI or other mods | Increase **HUD Overlay Layer** under General Settings (`380` / `520` / `960`); applies live without covering system menus |
 | Hub BGM plays old six tracks or official music | Confirm regular `hub`, valid MP3 entries in `tracks.txt`, and `SimpleAudio` status; playback failures intentionally restore official music |
 
-> **Back up your audio before updating**: Fully exit the game and copy `UserAudio/` outside the game directory before updating or using a mod manager, then copy it back afterward. Never store personal audio inside `scripts/`.
+> **Back up your personal assets before updating**: Fully exit the game and copy `UserAudio/` and `UserFonts/` outside the game directory before updating or using a mod manager, then copy them back afterward. Never store personal assets inside `scripts/`.
 
 ---
 
 ## Backend and Technical Notes
 
-- **Dependencies**: Audio uses **SimpleAudio** and icons use **SimpleAssets**. The legacy HTTP player remains only as an SFX compatibility fallback; release packages with SimpleAudio + SimpleAssets do not need `bin/`. Hub BGM always uses SimpleAudio.
+- **Dependencies**: Audio uses **SimpleAudio** (verified compatible with `v1.4.4`) and icons/custom `.slug` fonts use **SimpleAssets** (`v2.0.2+`). The legacy HTTP player remains only as an SFX compatibility fallback; release packages with SimpleAudio + SimpleAssets do not need `bin/`. Hub BGM always uses SimpleAudio.
 - **Concurrency & queue**: HKS caps its own short-sound concurrency at 5 hit, 5 kill, and 10 total active voices (pending queue 10, max wait `0.12s`, up to 2 dispatches per frame, `0.03s` min interval) without limiting SimpleAudio globally or BGM.
-- **v1.6.2 validation**: Audited and updated against Darktide `1.14.2` decompiled source; all 22 Lua files pass `luacheck` with 0 errors and 0 warnings, alongside full 547-key bilingual localization/format-specifier verification and 144-setting default-value parity checks.
+- **v1.6.3 validation**: Audited and verified against Darktide `1.14.2` decompiled source plus `SimpleAudio 1.4.4` and `SimpleAssets 2.0.2`; all 23 Lua files pass `luacheck` with 0 errors and 0 warnings, alongside full 600-key bilingual localization/format-specifier verification and 149-setting default-value parity checks.
 
 ---
 
@@ -287,6 +307,7 @@ Built-in sounds and icons remain the property of their respective rights holders
 - **BF1 kill icons/banner, BFV destroy-vehicle Boss icon/sound & Valorant icon/animation references**: [gd656killicon](https://github.com/MinecraftGD656/gd656killicon)
 - **Multi-game hit & kill sounds**: Extracted from [Custom Hitmarker](https://mod.io/g/drg/m/custom-hitmarker)
 - **CF killstreak concept**: Ported from EBuyToDeep_KillFeedBack
+- **Built-in open-source fonts (SIL OFL 1.1, see `assets/fonts/LICENSES.txt`)**: `Rajdhani` (BF4 Tactical), `Jost` (BF5/BF1 Geometric), `Glow Sans SC` (CJK fallback layer)
 - **Special thanks**:
   - **BiliBili UP EBuyToDeep** ([Profile](https://space.bilibili.com/1273948298)): For the original external audio player concept and killstreak inspiration that made this mod possible.
   - **deluxghost** ([Profile](https://space.bilibili.com/4712698)): For **SimpleAudio + SimpleAssets**, allowing this mod since v1.2 to remove external executable dependencies.
@@ -301,6 +322,25 @@ This Mod is provided for educational and personal use. Before replacing, sharing
 ---
 
 ## Changelog
+
+### v1.6.3
+
+- **New Battlefield-Style Custom Slug HUD Fonts (Full Bilingual Support & Strict Isolation)**:
+  - **Authentic open-source font sets (SIL OFL 1.1)**: Uses `SimpleAssets.load_font` GPU vector `.slug` rendering to bundle **BF4 Tactical** (`Rajdhani SemiBold` + `Bold` dual-weight paired with `Glow Sans Condensed` CJK) and **BF5 / BF1 Geometric** (`Jost SemiBold` + `Medium` dual-weight paired with `Glow Sans Normal` CJK), complete with tailored character spacing and optical size compensation across **BF4 Score Feed**, **BF5 Center Text**, and **BF1 Kill Banner**.
+  - **4-layer fallback chain & zero global footprint**: Registers strictly mod-scoped logical font aliases (never replacing global game fonts) and appends Darktide's active locale CJK fallback + `darktide_custom_regular` (hooking `UIFontManager._setup_font_definitions` for seamless language switches) so rare glyphs and all locales never show missing boxes; updated BF4/BF1 text-measurement cache keys to include `font_type` and `character_spacing`.
+  - **`/hks` Category 08 "Custom Fonts" & live preview card**: Keeps `/hks` panel chrome crisp in Darktide's native font while displaying a dedicated bilingual custom-font sample card + score digits in the center stage with instant BF4 / BF5 / BF1 target switching, plus `UserFonts/` hot-rescan support (with Windows FFI reparse-point & `.slug` header validation) for drop-in user `.slug` fonts.
+- **New HUD Overlay Layer Control, Visual Polish & BF5 Text Fade Fix**:
+  - Added a live **HUD Overlay Layer** option under General Settings (`Default` / `Above Game HUD (380)` / `Above Overlays & Mods (520)` / `HUD Topmost (960)`) so players can keep this mod's icons, text feeds, and hitmarker above vanilla HUDs or third-party mod overlays in real time without covering menus or cutscene fades.
+  - Unified Battlefield 4 score-feed Elite (gold) and Special (neon purple) colors with the default Hitmarker palette, and upgraded `/hks` audio audition buttons from `>` to Darktide's native speaker icon.
+  - Fixed Battlefield V center text (score tally, bonuses, hit holds) being prematurely wiped `0.5s` after icons finished fading out due to a stale `_last_kill_time` trigger.
+- **Custom Hitmarker Reliability & `/hks` Preview Teardown Fixes**:
+  - Fixed Custom Hitmarker potentially stopping after opening/closing `/hks`: added `Managers.ui:view_active`-backed preview self-healing, ensured `Preview.start()` loads HUD classes before taking preview snapshots, and hardened `Preview.stop()` / `on_exit()` / `destroy()` with `pcall` and idempotent cleanup.
+  - Elevated live Hitmarker `draw_layer` above `HudElementCrosshair` (`355 > 351`), added async texture load timeout/retry with `UrlLoaderManager` failed-cache eviction, and aligned hit-event mapping with vanilla `HudElementCrosshair.hit_indicator` (including zero-damage deaths, toughness absorption/breaks, and golden health hits).
+- **Full-Mod Latent Bug Audit & Stability Hardening (14 P1/P2 Fixes)**:
+  - **Mid-mission re-enable HUD recovery**: `UIHud.init` now always registers all 6 HUD elements (idling cleanly while disabled) and `on_enabled` adds an idempotent live-HUD installer, fixing missing HUD elements when enabling the mod mid-mission after loading in disabled.
+  - **Complete `UrlLoaderManager` texture lifecycle & partial-load retries**: Unified per-slot URL refcount tracking across BFV, BF1, CF, Valorant, and Hitmarker loaders—immediately unloading failed, stale, duplicate, and unused batch URLs so failures never stay sticky-cached, and releasing all held textures on `on_unload`; fixed Valorant partial-load retry gating to check full texture set readiness and added CF numbered texture gap fallback + cooldown retry.
+  - **Per-report Custom Hitmarker suppression & Servo-Skull burn DoT attribution**: `push_hit` now returns an explicit acceptance boolean, and suppression binds per accepted report across `AttackReportManager` and `HudElementCrosshair.event_crosshair_hit_report` so unhandled native reports are never hidden; added per-unit Servo-Skull flame direct-hit → `burning` DoT tracking so companion kill toggles and Servo-Skull attribution cover flame DoT kills accurately.
+  - **Security, UserFonts, BF5 tally, BGM, legacy HTTP & calibration polish**: Extended `UserAudio` / `UserFonts` reparse-point checks to cover parent directories (`mods/`, `Hit_Kill_Sounds/`) with fail-closed behavior when FFI is unavailable; fixed `replace_font` failure/retry state tracking and changed the 16-slot user font quota to count only actually loaded aliases; credited BF5 kill & bonus points immediately on acceptance so animation queue saturation never drops score; added `0.5s` async-stop polling to `/hks` BGM preview, debounced main-menu preview volume re-apply, and per-track unexpected-stop circuit breaking in Hub BGM; handled rejected Promises in the legacy HTTP player; and centralized preview context syncing so fullscreen calibration slider drags never switch away from the calibrated HUD.
 
 ### v1.6.2
 

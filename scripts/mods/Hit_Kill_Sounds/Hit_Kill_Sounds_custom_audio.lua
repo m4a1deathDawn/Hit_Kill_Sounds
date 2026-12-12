@@ -3,6 +3,11 @@
 local HKS = get_mod("Hit_Kill_Sounds")
 local Custom = {}
 local FILESYSTEM_ROOT = "../mods/Hit_Kill_Sounds/UserAudio/"
+local FILESYSTEM_PARENT_CHAIN = {
+    "../mods",
+    "../mods/Hit_Kill_Sounds",
+    "../mods/Hit_Kill_Sounds/UserAudio",
+}
 local FILESYSTEM_ROOT_DIR = "../mods/Hit_Kill_Sounds/UserAudio"
 local PLAYBACK_ROOT = "mods/Hit_Kill_Sounds/UserAudio/"
 local MAX_ENTRIES = 20
@@ -41,8 +46,9 @@ end
 
 local function is_reparse_point_path(fs_path)
     local f = get_win32_ffi()
+    -- Fail-closed: 若 Win32 FFI 或 bit.band 不可用，无法安全校验重解析点，拒绝自定义音频路径。
     if not f or not bit or type(bit.band) ~= "function" then
-        return false
+        return true
     end
     local ok, flagged = pcall(function()
         local wpath = fs_path:gsub("/", "\\")
@@ -64,8 +70,10 @@ local function is_reparse_point_path(fs_path)
 end
 
 local function has_reparse_point_component(relative)
-    if is_reparse_point_path(FILESYSTEM_ROOT_DIR) then
-        return true
+    for i = 1, #FILESYSTEM_PARENT_CHAIN do
+        if is_reparse_point_path(FILESYSTEM_PARENT_CHAIN[i]) then
+            return true
+        end
     end
     local acc = FILESYSTEM_ROOT_DIR
     for part in relative:gmatch("[^/]+") do

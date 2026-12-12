@@ -370,6 +370,9 @@ local function preload_textures_legacy()
             promise:next(function(data)
                 if data and data.is_ok ~= false and data.texture then
                     _textures[texture_key] = data.texture
+                    if HKS.HitKillSoundsAssetsBackend and HKS.HitKillSoundsAssetsBackend.track_legacy_url then
+                        HKS.HitKillSoundsAssetsBackend.track_legacy_url("bf1_legacy:" .. texture_key, target_url, _textures)
+                    end
                 else
                     safe_unload_legacy_texture(target_url)
                 end
@@ -989,12 +992,19 @@ end
 local HudHitKillBF1 = class("HudHitKillBF1", "HudElementBase")
 
 HudHitKillBF1.init = function(self, parent, draw_layer, start_scale)
-    HudHitKillBF1.super.init(self, parent, draw_layer, start_scale, {
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    local base_layer = tonumber(draw_layer) or 0
+    self._hks_base_draw_layer = base_layer
+    local effective_layer = is_preview_host and base_layer
+        or (HKS.resolve_hud_draw_layer and HKS.resolve_hud_draw_layer("HudHitKillBF1", base_layer) or base_layer)
+    HudHitKillBF1.super.init(self, parent, effective_layer, start_scale, {
         scenegraph_definition = scenegraph_definition,
         widget_definitions = widget_definitions,
     })
     self._was_active = false
     self._has_active_content = false
+    self._font_rev = -1
+    self._font_size_scale = 1
     if not (HKS.is_enabled and not HKS:is_enabled()) then
         preload_textures()
     end
@@ -1004,7 +1014,9 @@ HudHitKillBF1._measure_text = function(self, ui_renderer, text, style, font_size
     if not text or text == "" then
         return 0, font_size
     end
-    local cache_key = tostring(font_size) .. "|" .. text
+    local cache_key = tostring(style.font_type or "") .. "|"
+        .. tostring(style.character_spacing or 0) .. "|"
+        .. tostring(font_size) .. "|" .. text
     local cached = manager._size_cache[cache_key]
     if cached then
         return cached.w, cached.h
@@ -1133,10 +1145,34 @@ HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input
     local bg_opacity = clamp((tonumber(HKS:get("bf1_bg_opacity")) or 48) / 100, 0, 1)
     local icon_only = HKS:get("bf1_display_mode") == "icon_only"
 
-    local victim_font = math.max(10, math.floor(CFG.BASE_VICTIM_FONT_SIZE * size_scale + 0.5))
-    local weapon_font = math.max(10, math.floor(CFG.BASE_WEAPON_FONT_SIZE * size_scale + 0.5))
-    local value_font = math.max(14, math.floor(CFG.BASE_VALUE_FONT_SIZE * size_scale + 0.5))
-    local combo_font = math.max(10, math.floor(CFG.BASE_COMBO_FONT_SIZE * size_scale + 0.5))
+    local fb = HKS.HitKillSoundsFontBackend
+    if fb and fb.resolve_font then
+        local rev = fb.get_revision and fb.get_revision() or 0
+        if self._font_rev ~= rev then
+            self._font_rev = rev
+            local bf1_font, bf1_prof = fb.resolve_font("bf1", "main")
+            local bf1_spacing = bf1_prof and bf1_prof.character_spacing or 0
+            self._font_size_scale = bf1_prof and bf1_prof.size_scale or 1
+            local w_styles = widget and widget.style
+            if w_styles then
+                for _, key in ipairs({"victim_text", "weapon_text", "value_text", "combo_badge_text"}) do
+                    local st = w_styles[key]
+                    if st then
+                        st.font_type = bf1_font
+                        st.character_spacing = bf1_spacing
+                    end
+                end
+            end
+            manager._size_cache = {}
+            manager._size_cache_count = 0
+        end
+    end
+
+    local fscale = self._font_size_scale or 1
+    local victim_font = math.max(10, math.floor(CFG.BASE_VICTIM_FONT_SIZE * size_scale * fscale + 0.5))
+    local weapon_font = math.max(10, math.floor(CFG.BASE_WEAPON_FONT_SIZE * size_scale * fscale + 0.5))
+    local value_font = math.max(14, math.floor(CFG.BASE_VALUE_FONT_SIZE * size_scale * fscale + 0.5))
+    local combo_font = math.max(10, math.floor(CFG.BASE_COMBO_FONT_SIZE * size_scale * fscale + 0.5))
 
     local pad_x = CFG.BASE_PAD_X * size_scale
     local pad_y = CFG.BASE_PAD_Y * size_scale

@@ -1,10 +1,12 @@
--- luacheck: globals get_mod require math tostring
+-- luacheck: globals get_mod Managers require math tostring pcall type
 local HKS = get_mod("Hit_Kill_Sounds")
 local UIWorkspaceSettings = require("scripts/settings/ui/ui_workspace_settings")
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 
 local Defs = {}
+local SPEAKER_ICON_MATERIAL = "content/ui/materials/hud/icons/speaker"
+local SPEAKER_ICON_PACKAGE = "packages/ui/constant_elements/voice_chat/voice_chat"
 
 local COLORS = {
     bg_shell = {232, 16, 20, 15},
@@ -58,6 +60,43 @@ local LAYOUT = {
 
 Defs.COLORS = COLORS
 Defs.LAYOUT = LAYOUT
+
+local speaker_icon_cached = false
+
+local function is_speaker_icon_ready()
+    if speaker_icon_cached then
+        return true
+    end
+    local pm = Managers and Managers.package
+    if pm and type(pm.has_loaded) == "function" then
+        local ok, loaded = pcall(pm.has_loaded, pm, SPEAKER_ICON_PACKAGE)
+        if ok and loaded == true then
+            speaker_icon_cached = true
+            return true
+        end
+    end
+    return false
+end
+
+local function play_btn_bg_change(content, style)
+    local hs = content.play_hotspot
+    local target = (hs and hs.is_hover) and COLORS.bg_selected or COLORS.bg_selected_soft
+    style.color[1], style.color[2], style.color[3], style.color[4] = target[1], target[2], target[3], target[4]
+end
+
+local function play_icon_color_change(content, style)
+    local hs = content.play_hotspot
+    local target = (hs and hs.is_hover) and COLORS.text_selected or COLORS.gold
+    style.color[1], style.color[2], style.color[3], style.color[4] = target[1], target[2], target[3], target[4]
+end
+
+local function play_icon_visible()
+    return is_speaker_icon_ready()
+end
+
+local function play_fallback_visible()
+    return not is_speaker_icon_ready()
+end
 
 local function copy_color(c)
     return {c[1], c[2], c[3], c[4]}
@@ -317,6 +356,13 @@ Defs.create_definitions = function()
             size = {44, 44},
             position = {0, 0, 4},
         },
+        font_preview_card = {
+            parent = "stage_backdrop",
+            horizontal_alignment = "center",
+            vertical_alignment = "center",
+            size = {620, 560},
+            position = {0, -10, 12},
+        },
 
         -- Top Bar
         top_bar = {
@@ -494,14 +540,25 @@ Defs.create_definitions = function()
         },
     }
 
-    -- Add 7 nav button nodes
-    for i = 1, 7 do
+    -- Add 8 nav button nodes
+    for i = 1, 8 do
         sg["nav_btn_" .. i] = {
             parent = "nav_panel",
             horizontal_alignment = "left",
             vertical_alignment = "top",
             size = {178, 46},
             position = {8, 38 + (i - 1) * 52, 2},
+        }
+    end
+
+    -- Font preview target switch buttons inside font_preview_card
+    for i = 1, 3 do
+        sg["font_prev_btn_" .. i] = {
+            parent = "font_preview_card",
+            horizontal_alignment = "left",
+            vertical_alignment = "top",
+            size = {184, 34},
+            position = {20 + (i - 1) * 198, 56, 3},
         }
     end
 
@@ -596,6 +653,78 @@ Defs.create_definitions = function()
         {pass_type = "rect", style = {color = copy_color(COLORS.gold), size = {4, 4}, offset = {20, 20, 2}}},
     }, "stage_crosshair")
 
+    -- Custom font preview card (shown only on tab 08 "fonts"; chrome stays native font, sample uses custom font)
+    local font_card_passes = {
+        {pass_type = "rect", style = {color = copy_color(COLORS.bg_modal), size = {620, 560}, offset = {0, 0, 0}}},
+        {pass_type = "rect", style = {color = copy_color(COLORS.bg_bar), size = {620, 48}, offset = {0, 0, 1}}},
+        {pass_type = "rect", style = {color = copy_color(COLORS.gold), size = {4, 26}, offset = {16, 11, 2}}},
+        {pass_type = "rect", style = {color = copy_color(COLORS.frame), size = {580, 1}, offset = {20, 102, 1}}},
+        {pass_type = "rect", style = {color = copy_color(COLORS.frame), size = {580, 1}, offset = {20, 444, 1}}},
+        {
+            pass_type = "text",
+            value_id = "card_title",
+            value = "",
+            style = make_text_style(16, COLORS.text_header, "left", "center", 28, 8, 2, 560, 32),
+        },
+        {
+            pass_type = "text",
+            value_id = "active_meta",
+            value = "",
+            style = make_text_style(13, COLORS.text_gold, "left", "center", 20, 108, 2, 580, 24),
+        },
+        {
+            pass_type = "text",
+            style_id = "sample_body",
+            value_id = "sample_body",
+            value = "",
+            style = {
+                font_type = "proxima_nova_bold",
+                font_size = 24,
+                line_spacing = 1.32,
+                character_spacing = 0,
+                drop_shadow = true,
+                text_horizontal_alignment = "center",
+                text_vertical_alignment = "center",
+                horizontal_alignment = "left",
+                vertical_alignment = "top",
+                text_color = {255, 240, 246, 250},
+                offset = {24, 140, 2},
+                size = {572, 294},
+            },
+        },
+        {
+            pass_type = "text",
+            style_id = "sample_numbers",
+            value_id = "sample_numbers",
+            value = "+100   +250   1,250",
+            style = {
+                font_type = "proxima_nova_bold",
+                font_size = 38,
+                line_spacing = 1.1,
+                character_spacing = 0,
+                drop_shadow = true,
+                text_horizontal_alignment = "center",
+                text_vertical_alignment = "center",
+                horizontal_alignment = "left",
+                vertical_alignment = "top",
+                text_color = {255, 250, 189, 73},
+                offset = {24, 456, 2},
+                size = {572, 64},
+            },
+        },
+        {
+            pass_type = "text",
+            value_id = "card_footer",
+            value = "",
+            style = make_text_style(12, COLORS.text_sub, "center", "center", 20, 526, 2, 580, 24),
+        },
+    }
+    append_border(font_card_passes, 620, 560, 2, COLORS.gold_dim)
+    widgets.font_preview_card = UIWidget.create_definition(font_card_passes, "font_preview_card")
+    for i = 1, 3 do
+        widgets["font_prev_btn_" .. i] = Defs.create_button_definition("font_prev_btn_" .. i, 184, 34, "", false, 14)
+    end
+
     -- Top Bar
     widgets.top_bar = UIWidget.create_definition({
         {pass_type = "rect", style_id = "bg", style = {color = copy_color(COLORS.bg_bar), size = {1920, 58}, offset = {0, 0, 0}}},
@@ -645,7 +774,7 @@ Defs.create_definitions = function()
         },
     }, "nav_panel")
 
-    for i = 1, 7 do
+    for i = 1, 8 do
         widgets["nav_btn_" .. i] = create_nav_item_definition("nav_btn_" .. i, 178, 46)
     end
 
@@ -1131,8 +1260,28 @@ Defs.create_audio_row_def = function(w, h)
         content = {on_hover_sound = UISoundEvents.default_mouse_hover, on_pressed_sound = UISoundEvents.default_click},
         style = {size = {38, bh}, offset = {play_x, y0, 6}},
     }
-    passes[#passes + 1] = {pass_type = "rect", style = {color = copy_color(COLORS.bg_selected_soft), size = {38, bh}, offset = {play_x, y0, 3}}}
-    passes[#passes + 1] = {pass_type = "text", value = ">", style = make_text_style(15, COLORS.gold, "center", "center", play_x, y0, 4, 38, bh)}
+    passes[#passes + 1] = {
+        pass_type = "rect",
+        style = {color = copy_color(COLORS.bg_selected_soft), size = {38, bh}, offset = {play_x, y0, 3}},
+        change_function = play_btn_bg_change,
+    }
+    passes[#passes + 1] = {
+        pass_type = "texture",
+        value = SPEAKER_ICON_MATERIAL,
+        style = {
+            color = copy_color(COLORS.gold),
+            size = {18, 18},
+            offset = {play_x + 10, y0 + math.floor((bh - 18) * 0.5), 4},
+        },
+        visibility_function = play_icon_visible,
+        change_function = play_icon_color_change,
+    }
+    passes[#passes + 1] = {
+        pass_type = "text",
+        value = ">",
+        style = make_text_style(15, COLORS.gold, "center", "center", play_x, y0, 4, 38, bh),
+        visibility_function = play_fallback_visible,
+    }
 
     return UIWidget.create_definition(passes, "settings_list_pivot")
 end
@@ -1277,8 +1426,28 @@ Defs.create_modal_audio_card_def = function(w, h)
             content = {on_hover_sound = UISoundEvents.default_mouse_hover, on_pressed_sound = UISoundEvents.default_click},
             style = {size = {40, h - 8}, offset = {w - 44, 4, 7}},
         },
-        {pass_type = "rect", style = {color = copy_color(COLORS.bg_selected_soft), size = {40, h - 8}, offset = {w - 44, 4, 3}}},
-        {pass_type = "text", value = ">", style = make_text_style(15, COLORS.gold, "center", "center", w - 44, 4, 4, 40, h - 8)},
+        {
+            pass_type = "rect",
+            style = {color = copy_color(COLORS.bg_selected_soft), size = {40, h - 8}, offset = {w - 44, 4, 3}},
+            change_function = play_btn_bg_change,
+        },
+        {
+            pass_type = "texture",
+            value = SPEAKER_ICON_MATERIAL,
+            style = {
+                color = copy_color(COLORS.gold),
+                size = {20, 20},
+                offset = {w - 34, math.floor((h - 20) * 0.5), 4},
+            },
+            visibility_function = play_icon_visible,
+            change_function = play_icon_color_change,
+        },
+        {
+            pass_type = "text",
+            value = ">",
+            style = make_text_style(15, COLORS.gold, "center", "center", w - 44, 4, 4, 40, h - 8),
+            visibility_function = play_fallback_visible,
+        },
     }
     append_border(passes, w, h, 2, COLORS.frame)
     return UIWidget.create_definition(passes, "modal_window")
