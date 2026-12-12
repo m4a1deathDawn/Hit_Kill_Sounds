@@ -2702,8 +2702,11 @@ end
 
 -- 处理攻击结果的内部函数
 local function handle_attack_result(damage_profile, attacked_unit, attacking_unit, _attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike)
-    -- 总开关关闭时静默
+    -- 总开关关闭或独立设置 UI 预览打开时静默，避免实战事件写入预览态或与视觉状态失步
     if not HKS:get("enabled") then
+        return
+    end
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
         return
     end
 
@@ -3109,6 +3112,342 @@ HKS.HitKillSoundsEvents.init_damage_hooks = function()
     --   都是在 HUD 初始化时加载，那时 HTTP 服务器一定就绪）
 end
 
+local PREVIEW_SAMPLE_LOC = {
+    normal = {victim = "ui_sample_victim_normal", weapon = "ui_sample_weapon_normal"},
+    elite = {victim = "ui_sample_victim_elite", weapon = "ui_sample_weapon_elite"},
+    special = {victim = "ui_sample_victim_special", weapon = "ui_sample_weapon_special"},
+    boss = {victim = "ui_sample_victim_boss", weapon = "ui_sample_weapon_boss"},
+}
+
+local PREVIEW_BREEDS = {
+    normal = {name = "renegade_rifleman", tags = {}},
+    headshot = {name = "renegade_rifleman", tags = {}},
+    elite = {name = "renegade_executor", elite = true, tags = {elite = true}},
+    special = {name = "renegade_sniper", special = true, tags = {special = true}},
+    boss = {name = "chaos_plague_ogryn", boss = true, tags = {monster = true}},
+}
+
+local PREVIEW_HM_MAP = {
+    hit_normal = {"normal", "hit_normal", 2, false, false, 1.0},
+    hit_melee = {"normal", "hit_normal", 2, false, false, 1.0},
+    hit_headshot = {"weakspot", "hit_weakspot", 4, false, false, 1.05},
+    hit_crit = {"weakspot", "hit_crit", 5, false, false, 1.15},
+    hit_armor_reduced = {"normal", "hit_armor_reduced", 3, false, false, 0.95},
+    hit_armor_blocked = {"normal", "hit_armor_blocked", 3, false, false, 0.90},
+    kill_normal = {"kill_normal", "kill_normal", 6, false, true, 1.05},
+    kill_headshot = {"kill_headshot", "kill_normal", 7, false, true, 1.12},
+    kill_elite = {"kill_normal", "kill_elite", 7, false, true, 1.12},
+    kill_special = {"kill_normal", "kill_special", 8, false, true, 1.15},
+    kill_boss = {"kill_headshot", "kill_boss", 9, true, true, 1.25},
+}
+
+local KillstreakCounter = HKS.HitKillSoundsKillstreakCounter
+local preview_killstreak_counters = {}
+if KillstreakCounter and KillstreakCounter.new then
+    preview_killstreak_counters.bf4_feed_counter = KillstreakCounter.new("preview_bf4_feed_counter")
+    preview_killstreak_counters.cf_sound_counter = KillstreakCounter.new("preview_cf_sound_counter")
+    preview_killstreak_counters.cf_icon_counter = KillstreakCounter.new("preview_cf_icon_counter")
+    preview_killstreak_counters.valorant_sound_counter = KillstreakCounter.new("preview_valorant_sound_counter")
+    preview_killstreak_counters.valorant_icon_counter = KillstreakCounter.new("preview_valorant_icon_counter")
+end
+
+local function reset_preview_killstreak_counters(reason)
+    for _, counter in pairs(preview_killstreak_counters) do
+        if counter and counter.reset then
+            counter:reset(reason)
+        end
+    end
+end
+
+HKS.HitKillSoundsPreviewKillstreakCounters = preview_killstreak_counters
+HKS.reset_preview_killstreak_counters = reset_preview_killstreak_counters
+
+local preview_icon_state_backup = nil
+
+local function copy_table_fields(src)
+    local out = {}
+    for k, v in pairs(src) do
+        out[k] = v
+    end
+    return out
+end
+
+local function restore_table_fields(dst, src)
+    for k in pairs(dst) do
+        dst[k] = nil
+    end
+    for k, v in pairs(src) do
+        dst[k] = v
+    end
+end
+
+local function begin_preview_icon_states()
+    if preview_icon_state_backup then
+        return
+    end
+    preview_icon_state_backup = {
+        cf = copy_table_fields(cf_icon_state),
+        valorant = copy_table_fields(valorant_icon_state),
+    }
+    clear_cf_icon_state()
+    clear_valorant_icon_state()
+    reset_preview_killstreak_counters("preview_begin")
+end
+
+local function clear_live_icon_states()
+    if preview_icon_state_backup then
+        preview_icon_state_backup.cf = {
+            current_icon = nil,
+            icon_show_until = 0,
+            inherited_streak_count = nil,
+            last_event_time = 0,
+            animation_kind = "first",
+            is_headshot = false,
+        }
+        preview_icon_state_backup.valorant = {
+            streak_count = 0,
+            is_headshot = false,
+            last_event_time = 0,
+            icon_show_until = 0,
+            spin_dir = 1,
+        }
+    else
+        clear_cf_icon_state()
+        clear_valorant_icon_state()
+    end
+end
+
+local function end_preview_icon_states()
+    reset_preview_killstreak_counters("preview_end")
+    if preview_icon_state_backup then
+        restore_table_fields(cf_icon_state, preview_icon_state_backup.cf)
+        restore_table_fields(valorant_icon_state, preview_icon_state_backup.valorant)
+        preview_icon_state_backup = nil
+    else
+        clear_cf_icon_state()
+        clear_valorant_icon_state()
+    end
+end
+
+local function preview_source_sample(pool, game_key, variant, volume_pct)
+    local TRACKS = HKS.HitKillSoundsPlayer and HKS.HitKillSoundsPlayer.TRACKS
+    if not TRACKS then
+        return false
+    end
+    local resolved = (game_key == "INHERIT" or not game_key) and (HKS:get("kill_game_normal") or "BF1") or game_key
+    local is_hs = variant == "headshot"
+    local vol = tonumber(volume_pct) or 100
+    local sound_file
+
+    if pool == "hit" then
+        if resolved == "CUSTOM" then
+            local custom = HKS.HitKillSoundsCustomAudio
+            sound_file = custom and custom.sample("hit", is_hs, HIT_SOUNDS.BFV)
+        else
+            local bank = HIT_SOUNDS[resolved]
+            local list = bank and (is_hs and bank.headshot or bank.normal) or (bank and bank.normal)
+            sound_file = get_random_sound(list)
+        end
+        if sound_file then
+            return queue_sound(sound_file, is_hs and TRACKS.HIT_HEADSHOT or TRACKS.HIT_NORMAL, vol, AUDIO_PRIORITY.HEADSHOT_HIT, "preview_hit") == true
+        end
+        return false
+    end
+
+    local use_normal_sound = is_hs and HKS:get("kill_headshot_use_normal") == true
+    local effective_hs = is_hs and not use_normal_sound
+
+    if resolved == "CUSTOM" then
+        local custom = HKS.HitKillSoundsCustomAudio
+        sound_file = custom and custom.sample("kill", effective_hs, KILL_SOUNDS.BFV)
+    else
+        local bank = KILL_SOUNDS[resolved]
+        local list = bank and (effective_hs and bank.headshot or bank.normal) or (bank and bank.normal)
+        sound_file = get_random_sound(list)
+    end
+    if sound_file then
+        local track = effective_hs and TRACKS.KILL_HEADSHOT or TRACKS.KILL_NORMAL
+        queue_sound(sound_file, track, vol, AUDIO_PRIORITY.HEADSHOT_KILL, "preview_kill")
+        if resolved == "BFV" and effective_hs and BFV_HEADSHOT_ADD_SOUND then
+            queue_sound(BFV_HEADSHOT_ADD_SOUND, TRACKS.KILL_NORMAL, vol, AUDIO_PRIORITY.HEADSHOT_KILL, "kill_headshot_add", "bfv_headshot_add")
+        end
+        return true
+    end
+    return false
+end
+
+local function preview_trigger(event_type, with_audio, opts)
+    opts = opts or {}
+    local now = Managers and Managers.time and Managers.time:time("main") or 0
+    local bypass = opts.bypass_filter == true
+    local is_kill = string.sub(event_type or "", 1, 5) == "kill_"
+    local is_hs = event_type == "hit_headshot" or event_type == "kill_headshot"
+    local is_boss = event_type == "kill_boss"
+    local is_elite = event_type == "kill_elite"
+    local is_special = event_type == "kill_special"
+    local tier = is_boss and "boss" or (is_special and "special" or (is_elite and "elite" or "normal"))
+    local breed = PREVIEW_BREEDS[is_hs and "headshot" or tier] or PREVIEW_BREEDS.normal
+
+    -- 1. Real Hitmarker push
+    local hm_spec = PREVIEW_HM_MAP[event_type]
+    if hm_spec and HKS.HitKillHitmarkerManager and HKS.HitKillHitmarkerManager.push_hit then
+        HKS.HitKillHitmarkerManager.push_hit(hm_spec[1], hm_spec[2], hm_spec[3], hm_spec[4], hm_spec[5], hm_spec[6])
+    end
+
+    if not is_kill then
+        local is_blocked = event_type == "hit_armor_blocked"
+        if not is_blocked and HKS.HitKillBF5Text and HKS.HitKillBF5Text.add_hit_damage then
+            HKS.HitKillBF5Text.add_hit_damage(is_hs and 240 or 120, 480, now, nil, false)
+        end
+        if with_audio and not is_blocked and HKS:get("enabled") ~= false and HKS:get("hit_sound_enabled") ~= false then
+            local is_melee = event_type == "hit_melee"
+            local hit_target_valid = bypass or is_target_valid(breed, HKS:get("hit_target") or "all")
+            if hit_target_valid and (not is_melee or HKS:get("hit_melee") ~= false) then
+                play_hit_sound(is_hs, is_melee)
+            end
+        end
+        return
+    end
+
+    local keep_streak = opts.keep_streak == true
+    local ks_on = HKS:get("killstreak_enabled") ~= false
+    local kill_sound_valid = bypass or is_target_valid(breed, HKS:get("kill_target") or "all")
+    local icon_valid = bypass or is_target_valid(breed, HKS:get("kill_icon_target") or "all")
+    local bf4_valid = bypass or is_target_valid(breed, HKS:get("bf4_feed_target") or "all")
+
+    local preview_style = opts.preview_style or HKS:get("kill_icon_style") or "BF5"
+    local snd_style = HKS:get("killstreak_sound_style") or "off"
+
+    local bf4_c = preview_killstreak_counters.bf4_feed_counter
+    local cf_snd_c = preview_killstreak_counters.cf_sound_counter
+    local cf_ico_c = preview_killstreak_counters.cf_icon_counter
+    local val_snd_c = preview_killstreak_counters.valorant_sound_counter
+    local val_ico_c = preview_killstreak_counters.valorant_icon_counter
+
+    local function peek_count(c)
+        if not c or not c.get_count then return 0 end
+        if c.is_expired and c:is_expired(now) then return 0 end
+        return tonumber(c:get_count()) or 0
+    end
+
+    local cf_snd_count = peek_count(cf_snd_c)
+    local cf_ico_count = peek_count(cf_ico_c)
+    local val_snd_count = peek_count(val_snd_c)
+    local val_ico_count = peek_count(val_ico_c)
+    local bf4_count = peek_count(bf4_c)
+
+    if not keep_streak then
+        if ks_on then
+            if kill_sound_valid and not is_boss then
+                cf_snd_count = accept_counter(cf_snd_c, now, true) or cf_snd_count
+            end
+            if icon_valid and not is_boss then
+                cf_ico_count = accept_counter(cf_ico_c, now, true) or cf_ico_count
+            end
+            if kill_sound_valid then
+                val_snd_count = accept_counter(val_snd_c, now, true) or val_snd_count
+            end
+            if icon_valid then
+                val_ico_count = accept_counter(val_ico_c, now, true) or val_ico_count
+            end
+            if bf4_valid then
+                bf4_count = accept_counter(bf4_c, now, true) or bf4_count
+            end
+        else
+            reset_preview_killstreak_counters("preview_ks_off")
+            cf_snd_count, cf_ico_count, val_snd_count, val_ico_count, bf4_count = 0, 0, 0, 0, 0
+        end
+    end
+
+    -- 2. Real Kill Audio
+    if with_audio and HKS:get("enabled") ~= false and HKS:get("kill_sound_enabled") ~= false and kill_sound_valid then
+        if ks_on and snd_style == "CF" then
+            if is_boss then
+                if not _cf_on_boss_kill(is_hs, true, false, now, cf_ico_count) then
+                    play_kill_sound(is_hs, true, tier)
+                end
+            else
+                _cf_on_sound_kill(is_hs, math.max(1, cf_snd_count))
+            end
+        elseif ks_on and snd_style == "Valorant" then
+            _valorant_on_sound_kill(is_hs, math.max(1, val_snd_count))
+        else
+            play_kill_sound(is_hs, is_boss, tier)
+        end
+    end
+
+    -- 3. Real Visual HUDs
+    local base_score = is_boss and 500 or (is_special and 250 or (is_elite and 200 or 100))
+    local priority = is_boss and 5 or (is_special and 4 or (is_elite and 3 or (is_hs and 2 or 1)))
+    local sample_loc = PREVIEW_SAMPLE_LOC[tier] or PREVIEW_SAMPLE_LOC.normal
+    local victim_name = HKS:localize(sample_loc.victim)
+    local weapon_name = HKS:localize(sample_loc.weapon)
+
+    if icon_valid then
+        if preview_style == "BF5" and HKS.HitKillIconManager and HKS.HitKillIconManager.show_icon then
+            local bf5_ctx = nil
+            if HKS:get("bf5_text_feedback_enabled") ~= false then
+                bf5_ctx = {
+                    is_headshot = is_hs,
+                    is_boss = is_boss,
+                    enemy_tier = tier,
+                    victim_name = victim_name,
+                    weapon_name = weapon_name,
+                    base_score = base_score,
+                    priority = priority,
+                }
+            end
+            HKS.HitKillIconManager.show_icon(is_hs, is_boss, bf5_ctx, tier)
+        elseif preview_style == "BF1" and HKS.HitKillBF1Manager and HKS.HitKillBF1Manager.push_kill then
+            local kt = (is_boss and HKS:get("bf1_boss_icon_enabled") ~= false) and "boss"
+                or (is_hs and "headshot" or "default")
+            HKS.HitKillBF1Manager.push_kill({
+                kill_type = kt,
+                is_headshot = is_hs,
+                is_boss = is_boss,
+                enemy_tier = tier,
+                victim_name = victim_name,
+                weapon_name = weapon_name,
+                score = base_score + (is_hs and 50 or 0),
+                max_health = is_boss and 36000 or (is_elite and 2400 or (is_special and 1250 or 380)),
+                damage = is_boss and 1420 or (is_hs and 640 or 260),
+                priority = priority,
+            }, now)
+        elseif preview_style == "CF" then
+            if ks_on then
+                if is_boss then
+                    _cf_on_boss_kill(is_hs, false, true, now, cf_ico_count)
+                else
+                    _cf_on_icon_kill(is_hs, math.max(1, cf_ico_count), now)
+                end
+            else
+                clear_cf_icon_state()
+            end
+        elseif preview_style == "Valorant" then
+            if ks_on then
+                _valorant_on_icon_kill(is_hs, math.max(1, val_ico_count), now)
+            else
+                clear_valorant_icon_state()
+            end
+        end
+    end
+
+    -- 4. Real BF4 Score Feed (when on BF4 tab or BF4 feed is enabled)
+    if bf4_valid and (opts.preview_tab == "bf4_feed" or HKS:get("bf4_feed_enabled") == true) then
+        if ScoreFeed and ScoreFeed.add_kill then
+            ScoreFeed.add_kill(breed, is_hs, ks_on and bf4_count or nil, {
+                victim_name = victim_name,
+                weapon_name = weapon_name,
+            })
+        end
+    end
+end
+
+HKS.HitKillSoundsEvents.begin_preview_icon_states = begin_preview_icon_states
+HKS.HitKillSoundsEvents.end_preview_icon_states = end_preview_icon_states
+HKS.HitKillSoundsEvents.clear_live_icon_states = clear_live_icon_states
+HKS.HitKillSoundsEvents.preview_source_sample = preview_source_sample
+HKS.HitKillSoundsEvents.preview_trigger = preview_trigger
 HKS.HitKillSoundsEvents.rebuild_silenced_patterns = rebuild_silenced_patterns
 HKS.HitKillSoundsEvents.clear_attribution_state = clear_attribution_state
 HKS.HitKillSoundsEvents._preload_cf_icons = _preload_cf_icons  -- 暴露给 HudHitKillCF.init 调用（修复时序问题）

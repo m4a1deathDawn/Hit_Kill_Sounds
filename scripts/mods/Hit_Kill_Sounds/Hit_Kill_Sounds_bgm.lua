@@ -57,6 +57,7 @@ local bgm_clock = 0
 local init_retry_count = 0
 local retry_after_clock = 0
 local next_playing_poll_at = 0
+local preview_suspended = false
 
 local function loc_bgm(key, fallback, ...)
     if HKS and type(HKS.localize) == "function" then
@@ -624,6 +625,34 @@ local function stop_bgm(reset_track)
     return restored
 end
 
+local function reload_bgm_paths()
+    local custom = HKS.HitKillSoundsCustomAudio
+    local paths = custom and custom.get_bgm_paths and custom.get_bgm_paths() or {}
+    custom_bgm = #paths > 0
+    failed_tracks = {}
+    current_index = nil
+    previous_index = nil
+    playback_blocked = false
+    init_retry_count = 0
+    retry_after_clock = 0
+    if custom_bgm then
+        BGM_PATHS = {}
+        for i, path in ipairs(paths) do
+            BGM_PATHS[i] = path
+        end
+    else
+        BGM_PATHS = {}
+        for i, filename in ipairs(BGM_FILES) do
+            BGM_PATHS[i] = "mods/Hit_Kill_Sounds/audio/BGM/" .. filename
+        end
+    end
+    -- Custom paths were already validated at startup/rescan. No manifest/track disk I/O in update/callbacks.
+    files_valid = custom_bgm or validate_bgm_files()
+    if files_valid == false then
+        playback_blocked = true
+    end
+end
+
 BGM.init = function()
     if initialized then
         return
@@ -637,27 +666,27 @@ BGM.init = function()
         try_restore_native_music()
     end
 
-    local custom = HKS.HitKillSoundsCustomAudio
-    local paths = custom and custom.get_bgm_paths() or {}
-    custom_bgm = #paths > 0
-    failed_tracks = {}
-    if custom_bgm then
-        BGM_PATHS = {}
-        for i, path in ipairs(paths) do
-            BGM_PATHS[i] = path
-        end
-    else
-        BGM_PATHS = {}
-        for i, filename in ipairs(BGM_FILES) do
-            BGM_PATHS[i] = "mods/Hit_Kill_Sounds/audio/BGM/" .. filename
-        end
-    end
-    -- Custom paths were already validated at startup. No manifest/track disk I/O in update/callbacks.
-    files_valid = custom_bgm or validate_bgm_files()
-    if files_valid == false then
-        playback_blocked = true
-    end
+    reload_bgm_paths()
     initialized = true
+end
+
+BGM.refresh_playlist = function()
+    if not initialized then
+        return
+    end
+    local was_playing = play_id ~= nil
+    if was_playing then
+        stop_playback_only()
+    end
+    reload_bgm_paths()
+    if not preview_suspended then
+        if should_run() and not playback_blocked then
+            BGM.update(0)
+        end
+        if not play_id and (native_music_suppressed or native_restore_pending) then
+            stop_bgm(true)
+        end
+    end
 end
 
 BGM.update = function(dt)
@@ -685,6 +714,10 @@ BGM.update = function(dt)
         if files_valid == false then
             playback_blocked = true
         end
+    end
+
+    if preview_suspended then
+        return
     end
 
     if not should_run() then
@@ -782,7 +815,29 @@ BGM.update = function(dt)
     end
 end
 
+BGM.set_preview_suspended = function(suspended)
+    local next_suspended = suspended == true
+    if preview_suspended == next_suspended then
+        return
+    end
+    preview_suspended = next_suspended
+    if next_suspended then
+        stop_playback_only()
+        if is_hub() and native_music_control_available() and not native_music_suppressed then
+            mute_native_music()
+        end
+    else
+        if initialized and should_run() and not playback_blocked then
+            BGM.update(0)
+        end
+        if not play_id and (native_music_suppressed or native_restore_pending) then
+            stop_bgm(true)
+        end
+    end
+end
+
 BGM.stop = function(reset_track)
+    preview_suspended = false
     return stop_bgm(reset_track == true)
 end
 
@@ -823,6 +878,7 @@ BGM.on_setting_changed = function(setting_id)
 end
 
 BGM.shutdown = function()
+    preview_suspended = false
     -- stop_bgm invalidates callbacks before stopping our instance and persisting any failed restore.
     stop_bgm(true)
     initialized = false

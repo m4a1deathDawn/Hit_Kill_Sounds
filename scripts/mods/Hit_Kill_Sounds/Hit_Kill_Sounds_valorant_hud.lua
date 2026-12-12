@@ -121,6 +121,11 @@ local widget_definitions = {
 local HudHitKillValorant = class("HudHitKillValorant", "HudElementBase")
 
 local function output_enabled()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        return HKS:get("killstreak_enabled") ~= false
+            and HKS.get_settings_preview_style
+            and HKS.get_settings_preview_style() == "Valorant"
+    end
     return HKS:get("enabled") ~= false and HKS:get("killstreak_enabled") ~= false and
         HKS:get("kill_icon_style") == "Valorant" and HKS:get("kill_icon_enabled") ~= false
 end
@@ -179,6 +184,9 @@ HudHitKillValorant.init = function(self, parent, draw_layer, start_scale)
 end
 
 HudHitKillValorant.update = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     local widget = self._widgets_by_name.valorant_kill_icon
     local state = HKS.HitKillSoundsValorantIconState
     if not output_enabled() or not state or state.streak_count <= 0 then
@@ -194,8 +202,9 @@ HudHitKillValorant.update = function(self, dt, t, ui_renderer, render_settings, 
         return
     end
 
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
     local game_mode_name = Managers.state.game_mode and Managers.state.game_mode:game_mode_name()
-    if game_mode_name == "hub" then
+    if not in_preview and game_mode_name == "hub" then
         return
     end
 
@@ -370,9 +379,11 @@ HudHitKillValorant.update = function(self, dt, t, ui_renderer, render_settings, 
 end
 
 HudHitKillValorant.draw = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then return end
     if not output_enabled() then return end
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
     local game_mode_name = Managers.state.game_mode and Managers.state.game_mode:game_mode_name()
-    if game_mode_name == "hub" then return end
+    if not in_preview and game_mode_name == "hub" then return end
     if not self._has_active_content then return end
     HudHitKillValorant.super.draw(self, dt, t, ui_renderer, render_settings, input_service)
 end

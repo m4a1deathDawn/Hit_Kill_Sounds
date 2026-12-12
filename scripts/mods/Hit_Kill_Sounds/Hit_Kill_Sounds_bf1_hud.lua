@@ -138,6 +138,64 @@ HKS.HitKillBF1Manager = {
 }
 local manager = HKS.HitKillBF1Manager
 
+local _preview_backup = nil
+local PREVIEW_STATE_KEYS = {
+    "_state", "_current", "_queue", "_start_time", "_last_switch_time",
+    "_exit_start_time", "_last_push_time", "_current_text_box_w",
+    "_last_open_y", "_enter_from_open_y", "_entry_is_switch",
+}
+
+manager.begin_preview = function()
+    if _preview_backup then
+        return
+    end
+    _preview_backup = {}
+    for i = 1, #PREVIEW_STATE_KEYS do
+        local k = PREVIEW_STATE_KEYS[i]
+        _preview_backup[k] = manager[k]
+    end
+    manager._state = "idle"
+    manager._current = nil
+    manager._queue = {}
+    manager._start_time = 0
+    manager._last_switch_time = 0
+    manager._exit_start_time = 0
+    manager._last_push_time = 0
+    manager._current_text_box_w = 0
+    manager._last_open_y = 0
+    manager._enter_from_open_y = CFG.ENTER_MIN_OPEN_Y
+    manager._entry_is_switch = false
+end
+
+manager.clear_live = function()
+    if _preview_backup then
+        _preview_backup._state = "idle"
+        _preview_backup._current = nil
+        _preview_backup._queue = {}
+        _preview_backup._start_time = 0
+        _preview_backup._last_switch_time = 0
+        _preview_backup._exit_start_time = 0
+        _preview_backup._last_push_time = 0
+        _preview_backup._current_text_box_w = 0
+        _preview_backup._last_open_y = 0
+        _preview_backup._enter_from_open_y = CFG.ENTER_MIN_OPEN_Y
+        _preview_backup._entry_is_switch = false
+    else
+        manager.clear()
+    end
+end
+
+manager.end_preview = function()
+    if not _preview_backup then
+        return
+    end
+    for i = 1, #PREVIEW_STATE_KEYS do
+        local k = PREVIEW_STATE_KEYS[i]
+        manager[k] = _preview_backup[k]
+    end
+    _preview_backup = nil
+end
+
 manager.clear = function()
     manager._state = "idle"
     manager._current = nil
@@ -526,12 +584,18 @@ local widget_definitions = {
 }
 
 local function output_enabled()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        return HKS.get_settings_preview_style and HKS.get_settings_preview_style() == "BF1"
+    end
     return HKS:get("enabled") ~= false and
         HKS:get("kill_icon_style") == "BF1" and
         HKS:get("kill_icon_enabled") ~= false
 end
 
 local function is_in_hub()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        return false
+    end
     local game_mode_manager = Managers.state and Managers.state.game_mode
     local game_mode_name = game_mode_manager and game_mode_manager:game_mode_name()
     return game_mode_name == "hub"
@@ -987,6 +1051,9 @@ local function try_advance_queue(now)
 end
 
 HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     local widget = self._widgets_by_name and self._widgets_by_name.bf1_banner
     local step_dt = math.max(tonumber(dt) or 0, 0)
 
@@ -1426,6 +1493,9 @@ HudHitKillBF1.update = function(self, dt, t, ui_renderer, render_settings, input
 end
 
 HudHitKillBF1.draw = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     if not self._has_active_content or not output_enabled() or is_in_hub() then
         return
     end
@@ -1435,8 +1505,11 @@ end
 HudHitKillBF1.set_visible = function(self, visible, ui_renderer, use_retained_mode)
     HudHitKillBF1.super.set_visible(self, visible, ui_renderer, use_retained_mode)
     if not visible then
+        local is_preview = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
         local widget = self._widgets_by_name and self._widgets_by_name.bf1_banner
-        manager.clear()
+        if not is_preview then
+            manager.clear_live()
+        end
         clear_banner_widget(widget)
         self._was_active = false
         self._has_active_content = false
@@ -1444,8 +1517,11 @@ HudHitKillBF1.set_visible = function(self, visible, ui_renderer, use_retained_mo
 end
 
 HudHitKillBF1.destroy = function(self, ui_renderer)
+    local is_preview = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
     local widget = self._widgets_by_name and self._widgets_by_name.bf1_banner
-    manager.clear()
+    if not is_preview then
+        manager.clear_live()
+    end
     clear_banner_widget(widget)
     self._was_active = false
     self._has_active_content = false

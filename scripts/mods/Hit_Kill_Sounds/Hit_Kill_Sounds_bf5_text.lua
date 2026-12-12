@@ -641,6 +641,82 @@ BF5Text.fill_bonus_render_slots = function(out_texts, out_slots, out_alphas, out
     return out_idx
 end
 
+local _preview_backup = nil
+local PREVIEW_STATE_KEYS = {
+    "_kill_queue", "_current_kill", "_bonus_queue", "_bonus_lines",
+    "_bonus_cooldown", "_bonus_idle", "_hit_hold", "_hit_remainder",
+    "_unit_hit_credits", "_unit_hit_credits_count", "_unit_hit_credits_last_prune",
+    "_combo", "_last_kill_time", "_total_target", "_total_display",
+    "_total_alpha", "_total_idle_elapsed", "_cached_total_int", "_cached_total_text",
+}
+
+BF5Text.begin_preview = function()
+    if _preview_backup then
+        return
+    end
+    _preview_backup = {}
+    for i = 1, #PREVIEW_STATE_KEYS do
+        local k = PREVIEW_STATE_KEYS[i]
+        _preview_backup[k] = BF5Text[k]
+    end
+    BF5Text._kill_queue = {}
+    BF5Text._current_kill = nil
+    BF5Text._bonus_queue = {}
+    BF5Text._bonus_lines = {}
+    BF5Text._bonus_cooldown = 0
+    BF5Text._bonus_idle = 0
+    BF5Text._hit_hold = nil
+    BF5Text._hit_remainder = 0
+    BF5Text._unit_hit_credits = {}
+    BF5Text._unit_hit_credits_count = 0
+    BF5Text._unit_hit_credits_last_prune = 0
+    BF5Text._combo = 0
+    BF5Text._last_kill_time = nil
+    BF5Text._total_target = 0
+    BF5Text._total_display = 0
+    BF5Text._total_alpha = 0
+    BF5Text._total_idle_elapsed = 0
+    BF5Text._cached_total_int = -1
+    BF5Text._cached_total_text = ""
+end
+
+BF5Text.clear_live = function()
+    if _preview_backup then
+        _preview_backup._kill_queue = {}
+        _preview_backup._current_kill = nil
+        _preview_backup._bonus_queue = {}
+        _preview_backup._bonus_lines = {}
+        _preview_backup._bonus_cooldown = 0
+        _preview_backup._bonus_idle = 0
+        _preview_backup._hit_hold = nil
+        _preview_backup._hit_remainder = 0
+        _preview_backup._unit_hit_credits = {}
+        _preview_backup._unit_hit_credits_count = 0
+        _preview_backup._unit_hit_credits_last_prune = 0
+        _preview_backup._combo = 0
+        _preview_backup._last_kill_time = nil
+        _preview_backup._total_target = 0
+        _preview_backup._total_display = 0
+        _preview_backup._total_alpha = 0
+        _preview_backup._total_idle_elapsed = 0
+        _preview_backup._cached_total_int = -1
+        _preview_backup._cached_total_text = ""
+    else
+        BF5Text.clear()
+    end
+end
+
+BF5Text.end_preview = function()
+    if not _preview_backup then
+        return
+    end
+    for i = 1, #PREVIEW_STATE_KEYS do
+        local k = PREVIEW_STATE_KEYS[i]
+        BF5Text[k] = _preview_backup[k]
+    end
+    _preview_backup = nil
+end
+
 BF5Text.MAX_BONUS_LINES = MAX_BONUS_LINES
 HKS.HitKillBF5Text = BF5Text
 

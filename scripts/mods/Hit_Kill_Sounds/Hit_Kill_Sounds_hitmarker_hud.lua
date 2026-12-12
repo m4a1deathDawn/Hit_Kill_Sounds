@@ -256,6 +256,9 @@ local function now_time()
 end
 
 local function is_hub_mode()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        return false
+    end
     local game_mode_name = Managers and Managers.state and Managers.state.game_mode
         and Managers.state.game_mode:game_mode_name()
     return game_mode_name == "hub"
@@ -389,7 +392,8 @@ end
 
 manager.ensure_active_style_loaded = function()
     local settings = refresh_settings_cache()
-    if settings.enabled and settings.hitmarker_enabled then
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    if in_preview or (settings.enabled and settings.hitmarker_enabled) then
         ensure_style_loaded(settings.style)
     end
 end
@@ -398,7 +402,10 @@ local _mounted_count = 0
 local _visible_count = 0
 
 manager.is_ready_for_override = function()
-    if _mounted_count <= 0 or (HKS.is_enabled and not HKS:is_enabled()) then
+    if _mounted_count <= 0 or _visible_count <= 0 or (HKS.is_enabled and not HKS:is_enabled()) then
+        return false
+    end
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
         return false
     end
     local settings = refresh_settings_cache()
@@ -523,12 +530,84 @@ local function configure_scale_impulse(anim, was_active, is_rapid_hit, is_kill, 
     end
 end
 
+local _preview_state_backup = nil
+
+local function copy_hm_state(src)
+    local out = {}
+    for k, v in pairs(src) do
+        out[k] = v
+    end
+    return out
+end
+
+local function restore_hm_state(dst, src)
+    for k in pairs(dst) do
+        dst[k] = nil
+    end
+    for k, v in pairs(src) do
+        dst[k] = v
+    end
+end
+
+manager.begin_preview = function()
+    if _preview_state_backup then
+        return
+    end
+    _preview_state_backup = copy_hm_state(_state)
+    manager.clear()
+end
+
+manager.clear_live = function()
+    if _preview_state_backup then
+        local b = _preview_state_backup
+        b.active = false
+        b.elapsed = 0
+        b.start_time = 0
+        b.last_trigger_time = -10
+        b.priority = 0
+        b.lock_window = CFG.PRIORITY_LOCK_HIT
+        b.is_boss_kill = false
+        b.is_kill = false
+        b.is_rapid = false
+        b.burst_level = 0
+        b.render_spread = 0
+        b.displayed_spread = 0
+        b.target_spread = 0
+        b.spread_vel = 0
+        b.fade_drift = 0
+        b.render_scale = 1.0
+        b.displayed_scale = 0
+        b.target_scale = 1.0
+        b.scale_vel = 0
+        b.flash_strength = 0
+        b.shake_mode = "none"
+        b.shake_amp = 0
+        b.shake_x = 0
+        b.shake_y = 0
+        b.echo_active = false
+        b.echo_elapsed = 0
+        b.snap_position = false
+    else
+        manager.clear()
+    end
+end
+
+manager.end_preview = function()
+    if not _preview_state_backup then
+        return
+    end
+    restore_hm_state(_state, _preview_state_backup)
+    _preview_state_backup = nil
+end
+
 manager.push_hit = function(shape, color_key, priority, is_boss_kill, is_kill, impact_weight)
-    if _mounted_count <= 0 or _visible_count <= 0 then
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    local preview_force = in_preview and HKS.get_settings_preview_tab and HKS.get_settings_preview_tab() == "hitmarker"
+    if (not in_preview) and (_mounted_count <= 0 or _visible_count <= 0) then
         return
     end
     local settings = refresh_settings_cache()
-    if not settings.enabled or not settings.hitmarker_enabled then
+    if not preview_force and (not settings.enabled or not settings.hitmarker_enabled) then
         return
     end
     if is_hub_mode() then
@@ -914,32 +993,41 @@ HudHitKillHitmarker.init = function(self, parent, draw_layer, start_scale)
     self._was_active = false
     self._has_active_content = false
     self._is_visible = false
-    _mounted_count = _mounted_count + 1
+    local is_preview_host = self._hks_preview_host or (parent and parent._hks_preview_host)
+    if not is_preview_host then
+        _mounted_count = _mounted_count + 1
+    end
 
     if HKS.is_enabled and not HKS:is_enabled() then
         return
     end
 
     local settings = refresh_settings_cache()
-    if settings.enabled and settings.hitmarker_enabled then
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    if in_preview or (settings.enabled and settings.hitmarker_enabled) then
         ensure_style_loaded(settings.style)
     end
 end
 
 HudHitKillHitmarker.set_visible = function(self, visible, ui_renderer, use_retained_mode)
     HudHitKillHitmarker.super.set_visible(self, visible, ui_renderer, use_retained_mode)
+    local is_preview_host = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
     local next_visible = visible == true
     if self._is_visible ~= next_visible then
         self._is_visible = next_visible
-        if next_visible then
-            _visible_count = _visible_count + 1
-            _state.snap_position = true
-        else
-            _visible_count = math.max(0, _visible_count - 1)
+        if not is_preview_host then
+            if next_visible then
+                _visible_count = _visible_count + 1
+                _state.snap_position = true
+            else
+                _visible_count = math.max(0, _visible_count - 1)
+            end
         end
     end
     if not next_visible then
-        manager.clear()
+        if not is_preview_host then
+            manager.clear_live()
+        end
         clear_widget(self._widgets_by_name and self._widgets_by_name.hitmarker)
         self._was_active = false
         self._has_active_content = false
@@ -947,10 +1035,15 @@ HudHitKillHitmarker.set_visible = function(self, visible, ui_renderer, use_retai
 end
 
 HudHitKillHitmarker.update = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     local settings = refresh_settings_cache()
     local widget = self._widgets_by_name.hitmarker
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    local preview_force = in_preview and HKS.get_settings_preview_tab and HKS.get_settings_preview_tab() == "hitmarker"
 
-    if not settings.enabled or not settings.hitmarker_enabled or is_hub_mode() then
+    if not preview_force and (not settings.enabled or not settings.hitmarker_enabled or is_hub_mode()) then
         if self._was_active or _state.active or _state.echo_active then
             manager.clear()
             clear_widget(widget)
@@ -1055,32 +1148,88 @@ HudHitKillHitmarker.update = function(self, dt, t, ui_renderer, render_settings,
 end
 
 HudHitKillHitmarker.draw = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     if not self._has_active_content or (not _state.active and not _state.echo_active) then
         return
     end
     local settings = _settings_cache
-    if not settings.enabled or not settings.hitmarker_enabled or is_hub_mode() then
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    local preview_force = in_preview and HKS.get_settings_preview_tab and HKS.get_settings_preview_tab() == "hitmarker"
+    if not preview_force and (not settings.enabled or not settings.hitmarker_enabled or is_hub_mode()) then
         return
     end
     HudHitKillHitmarker.super.draw(self, dt, t, ui_renderer, render_settings, input_service)
+end
+
+local function read_live_crosshair_offset(self)
+    local parent = self._parent
+    if not parent or type(parent.element) ~= "function" then
+        return nil, nil
+    end
+    local visible_map = parent._currently_visible_elements
+    if visible_map and visible_map.HudElementCrosshair == false then
+        return nil, nil
+    end
+    local crosshair = parent:element("HudElementCrosshair")
+    if not crosshair then
+        return nil, nil
+    end
+    local wx, wy
+    local cw = crosshair._widget
+    if cw and cw.offset and type(cw.offset[1]) == "number" and type(cw.offset[2]) == "number" then
+        wx = cw.offset[1]
+        wy = cw.offset[2]
+    elseif type(crosshair._crosshair_position_x) == "number" and type(crosshair._crosshair_position_y) == "number" then
+        wx = crosshair._crosshair_position_x
+        wy = crosshair._crosshair_position_y
+    else
+        return nil, nil
+    end
+    local dx, dy = 0, 0
+    if type(crosshair.scenegraph_world_position) == "function" then
+        local ok_cp, cp = pcall(crosshair.scenegraph_world_position, crosshair, "pivot")
+        local ok_sp, sp = pcall(self.scenegraph_world_position, self, "pivot")
+        if ok_cp and ok_sp and cp and sp then
+            dx = (tonumber(cp[1]) or 0) - (tonumber(sp[1]) or 0)
+            dy = (tonumber(cp[2]) or 0) - (tonumber(sp[2]) or 0)
+        end
+    end
+    return dx + wx, dy + wy
 end
 
 HudHitKillHitmarker._draw_widgets = function(self, dt, t, input_service, ui_renderer, render_settings)
     local widget = self._widgets_by_name.hitmarker
     if widget then
         local offset = widget.offset
-        if _settings_cache.follow_crosshair and self._parent and ui_renderer then
-            local pivot_position = self:scenegraph_world_position("pivot", ui_renderer.scale)
-            if pivot_position then
-                local pos_dt = _state.snap_position and 1 or clamp(tonumber(dt) or 0, 0, CFG.MAX_DT)
-                local ok, x, y = pcall(
-                    Crosshair.position,
-                    pos_dt, t, self._parent, ui_renderer,
-                    self._crosshair_position_x, self._crosshair_position_y, pivot_position
-                )
-                if ok and type(x) == "number" and type(y) == "number" then
-                    self._crosshair_position_x = x
-                    self._crosshair_position_y = y
+        local is_preview_host = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
+        if _settings_cache.follow_crosshair and not is_preview_host and self._parent and ui_renderer then
+            local lx, ly = read_live_crosshair_offset(self)
+            if lx ~= nil and ly ~= nil then
+                self._crosshair_position_x = lx
+                self._crosshair_position_y = ly
+            else
+                local exts = self._parent.player_extensions and self._parent:player_extensions()
+                local fp = exts and exts.first_person
+                local in_first_person = (not fp) or (not fp.is_in_first_person_mode) or fp:is_in_first_person_mode()
+                if in_first_person then
+                    local pivot_position = self:scenegraph_world_position("pivot", ui_renderer.scale)
+                    if pivot_position then
+                        local pos_dt = _state.snap_position and 1 or clamp(tonumber(dt) or 0, 0, CFG.MAX_DT)
+                        local ok, x, y = pcall(
+                            Crosshair.position,
+                            pos_dt, t, self._parent, ui_renderer,
+                            self._crosshair_position_x, self._crosshair_position_y, pivot_position
+                        )
+                        if ok and type(x) == "number" and type(y) == "number" then
+                            self._crosshair_position_x = x
+                            self._crosshair_position_y = y
+                        end
+                    end
+                else
+                    self._crosshair_position_x = 0
+                    self._crosshair_position_y = 0
                 end
             end
             _state.snap_position = false
@@ -1099,12 +1248,17 @@ HudHitKillHitmarker._draw_widgets = function(self, dt, t, input_service, ui_rend
 end
 
 HudHitKillHitmarker.destroy = function(self, ui_renderer)
-    _mounted_count = math.max(0, _mounted_count - 1)
-    if self._is_visible then
+    local is_preview_host = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
+    if not is_preview_host then
+        _mounted_count = math.max(0, _mounted_count - 1)
+        if self._is_visible then
+            self._is_visible = false
+            _visible_count = math.max(0, _visible_count - 1)
+        end
+        manager.clear_live()
+    else
         self._is_visible = false
-        _visible_count = math.max(0, _visible_count - 1)
     end
-    manager.clear()
     clear_widget(self._widgets_by_name and self._widgets_by_name.hitmarker)
     self._was_active = false
     self._has_active_content = false

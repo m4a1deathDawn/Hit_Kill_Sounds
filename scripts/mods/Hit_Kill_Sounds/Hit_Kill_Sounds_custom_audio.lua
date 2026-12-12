@@ -1,14 +1,81 @@
--- luacheck: globals get_mod Mods
--- User manifests are DATA, never Lua. Only init() touches disk.
+-- luacheck: globals get_mod Mods bit
+-- User manifests are DATA, never Lua. Only init()/rescan() touches disk.
 local HKS = get_mod("Hit_Kill_Sounds")
 local Custom = {}
 local FILESYSTEM_ROOT = "../mods/Hit_Kill_Sounds/UserAudio/"
+local FILESYSTEM_ROOT_DIR = "../mods/Hit_Kill_Sounds/UserAudio"
 local PLAYBACK_ROOT = "mods/Hit_Kill_Sounds/UserAudio/"
 local MAX_ENTRIES = 20
 local MAX_MANIFEST_BYTES = 65536
+local FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
+local INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
+local CP_UTF8 = 65001
 local initialized = false
 local cache = {}
 local warnings = {}
+local win32_ffi_checked = false
+local win32_ffi = nil
+
+local function get_win32_ffi()
+    if win32_ffi_checked then
+        return win32_ffi
+    end
+    win32_ffi_checked = true
+    local f = Mods and Mods.lua and Mods.lua.ffi
+    if not f or type(f.cdef) ~= "function" or type(f.new) ~= "function" then
+        return nil
+    end
+    pcall(f.cdef, [[
+        unsigned long __stdcall GetFileAttributesW(const wchar_t* lpFileName);
+        int __stdcall MultiByteToWideChar(unsigned int CodePage, unsigned long dwFlags,
+            const char* lpMultiByteStr, int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
+    ]])
+    local ok = pcall(function()
+        return f.C.GetFileAttributesW and f.C.MultiByteToWideChar
+    end)
+    if ok then
+        win32_ffi = f
+    end
+    return win32_ffi
+end
+
+local function is_reparse_point_path(fs_path)
+    local f = get_win32_ffi()
+    if not f or not bit or type(bit.band) ~= "function" then
+        return false
+    end
+    local ok, flagged = pcall(function()
+        local wpath = fs_path:gsub("/", "\\")
+        local needed = f.C.MultiByteToWideChar(CP_UTF8, 0, wpath, -1, nil, 0)
+        if needed <= 0 then
+            return true
+        end
+        local buf = f.new("wchar_t[?]", needed)
+        if f.C.MultiByteToWideChar(CP_UTF8, 0, wpath, -1, buf, needed) <= 0 then
+            return true
+        end
+        local attrs = tonumber(f.C.GetFileAttributesW(buf))
+        if not attrs or attrs == INVALID_FILE_ATTRIBUTES then
+            return true
+        end
+        return bit.band(attrs, FILE_ATTRIBUTE_REPARSE_POINT) ~= 0
+    end)
+    return (not ok) or flagged == true
+end
+
+local function has_reparse_point_component(relative)
+    if is_reparse_point_path(FILESYSTEM_ROOT_DIR) then
+        return true
+    end
+    local acc = FILESYSTEM_ROOT_DIR
+    for part in relative:gmatch("[^/]+") do
+        acc = acc .. "/" .. part
+        if is_reparse_point_path(acc) then
+            return true
+        end
+    end
+    return false
+end
 
 local function loc_custom(key, fallback, ...)
     if HKS and type(HKS.localize) == "function" then
@@ -167,6 +234,9 @@ local function read_file(path, size)
 end
 
 local function probe_audio(relative)
+    if has_reparse_point_component(relative) then
+        return false
+    end
     local header = read_file(FILESYSTEM_ROOT .. relative, 12)
     if not header then
         return false
@@ -185,7 +255,9 @@ Custom.init = function()
     end
     initialized = true
     for kind, manifest in pairs({hit = "Hit/playlist.txt", kill = "Kill/playlist.txt", bgm = "BGM/tracks.txt"}) do
-        local text = read_file(FILESYSTEM_ROOT .. manifest, MAX_MANIFEST_BYTES + 1)
+        local text = (not has_reparse_point_component(manifest))
+            and read_file(FILESYSTEM_ROOT .. manifest, MAX_MANIFEST_BYTES + 1)
+            or nil
         if not text then
             warn_once(
                 kind .. "_manifest",
@@ -247,6 +319,26 @@ end
 
 Custom.get_bgm_paths = function()
     return cache.bgm and cache.bgm.bgm or {}
+end
+
+Custom.get_summary = function()
+    return {
+        hit_normal = cache.hit and cache.hit.normal and #cache.hit.normal or 0,
+        hit_headshot = cache.hit and cache.hit.headshot and #cache.hit.headshot or 0,
+        kill_normal = cache.kill and cache.kill.normal and #cache.kill.normal or 0,
+        kill_headshot = cache.kill and cache.kill.headshot and #cache.kill.headshot or 0,
+        bgm = cache.bgm and cache.bgm.bgm and #cache.bgm.bgm or 0,
+    }
+end
+
+Custom.rescan = function()
+    cache = {}
+    warnings = {}
+    initialized = false
+    Custom.init()
+    if HKS.HitKillSoundsBGM and HKS.HitKillSoundsBGM.refresh_playlist then
+        HKS.HitKillSoundsBGM.refresh_playlist()
+    end
 end
 
 Custom.clear = function()

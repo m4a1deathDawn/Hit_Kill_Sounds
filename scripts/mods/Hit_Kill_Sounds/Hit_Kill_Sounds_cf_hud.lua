@@ -13,6 +13,11 @@ local GOLD_HEADSHOT_TEX_SCALE = 0.75
 local cf_icons_load_started = false
 
 local function cf_output_enabled()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        return HKS:get("killstreak_enabled") ~= false
+            and HKS.get_settings_preview_style
+            and HKS.get_settings_preview_style() == "CF"
+    end
     return HKS:get("enabled") ~= false
         and HKS:get("killstreak_enabled") ~= false
         and HKS:get("kill_icon_style") == "CF"
@@ -123,6 +128,9 @@ HudHitKillCF.init = function(self, parent, draw_layer, start_scale)
 end
 
 HudHitKillCF.update = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     local widget = self._widgets_by_name.cf_kill_icon or self._widgets_by_name.kill_icon
     local background = self._ui_scenegraph.background
 
@@ -277,6 +285,9 @@ HudHitKillCF.update = function(self, dt, t, ui_renderer, render_settings, input_
 end
 
 HudHitKillCF.draw = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     if not cf_output_enabled() then
         clear_cf_icon(self._widgets_by_name.cf_kill_icon or self._widgets_by_name.kill_icon)
         return
@@ -287,8 +298,9 @@ HudHitKillCF.draw = function(self, dt, t, ui_renderer, render_settings, input_se
         return
     end
 
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
     local game_mode_name = Managers.state.game_mode and Managers.state.game_mode:game_mode_name()
-    if game_mode_name == "hub" then return end
+    if not in_preview and game_mode_name == "hub" then return end
 
     HudHitKillCF.super.draw(self, dt, t, ui_renderer, render_settings, input_service)
 end

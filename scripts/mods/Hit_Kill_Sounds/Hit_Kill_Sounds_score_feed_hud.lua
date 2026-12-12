@@ -43,10 +43,18 @@ local function clamp01(value)
 end
 
 local function feed_visible()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        if HKS.get_settings_preview_tab and HKS.get_settings_preview_tab() == "bf4_feed" then
+            return true
+        end
+    end
     return HKS:get("enabled") ~= false and HKS:get("bf4_feed_enabled") == true
 end
 
 local function is_in_hub()
+    if HKS.is_settings_preview_active and HKS.is_settings_preview_active() then
+        return false
+    end
     local game_mode_manager = Managers.state and Managers.state.game_mode
     local game_mode_name = game_mode_manager and game_mode_manager:game_mode_name()
 
@@ -575,6 +583,9 @@ function HudHitKillScoreFeed:_hide_all_widgets()
 end
 
 function HudHitKillScoreFeed:update(dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     local manager = HKS.HitKillSoundsScoreFeed
 
     if not manager or not feed_visible() or is_in_hub() then
@@ -634,6 +645,9 @@ function HudHitKillScoreFeed:update(dt, t, ui_renderer, render_settings, input_s
 end
 
 function HudHitKillScoreFeed:draw(dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     if not self._has_visible_content or not feed_visible() or is_in_hub() then
         return
     end

@@ -298,6 +298,78 @@ local function get_bf5_text()
     return HKS.HitKillBF5Text
 end
 
+local _preview_backup = nil
+
+manager.begin_preview = function()
+    if _preview_backup then
+        return
+    end
+    _preview_backup = {
+        _slots = manager._slots,
+        _leaving_slots = manager._leaving_slots,
+        _detached_ripples = manager._detached_ripples,
+        _pending_queue = manager._pending_queue,
+        _pending_count = manager._pending_count,
+        _next_spawn_time = manager._next_spawn_time,
+        _next_order = manager._next_order,
+        _last_kill_time = manager._last_kill_time,
+        _natural_fade_start = manager._natural_fade_start,
+        _fade_wave_active = manager._fade_wave_active,
+    }
+    manager._slots = {}
+    manager._leaving_slots = {}
+    manager._detached_ripples = {}
+    manager._pending_queue = {}
+    for i = 1, MAX_SLOTS do manager._slots[i] = new_slot() end
+    for i = 1, MAX_LEAVING_SLOTS do manager._leaving_slots[i] = new_slot() end
+    for i = 1, MAX_DETACHED_RIPPLES do manager._detached_ripples[i] = new_detached_ripple() end
+    for i = 1, MAX_PENDING_QUEUE do manager._pending_queue[i] = new_pending_entry() end
+    manager._pending_count = 0
+    manager._next_spawn_time = 0
+    manager._next_order = 0
+    manager._last_kill_time = nil
+    manager._natural_fade_start = nil
+    manager._fade_wave_active = false
+    _settings_force_layout = true
+end
+
+manager.clear_live = function()
+    if _preview_backup then
+        for i = 1, MAX_SLOTS do reset_slot(_preview_backup._slots[i]) end
+        for i = 1, MAX_LEAVING_SLOTS do reset_slot(_preview_backup._leaving_slots[i]) end
+        for i = 1, MAX_DETACHED_RIPPLES do reset_detached_ripple(_preview_backup._detached_ripples[i]) end
+        _preview_backup._pending_count = 0
+        _preview_backup._next_spawn_time = 0
+        _preview_backup._last_kill_time = nil
+        _preview_backup._natural_fade_start = nil
+        _preview_backup._fade_wave_active = false
+        local bf5_text = get_bf5_text()
+        if bf5_text and bf5_text.clear_live then
+            bf5_text.clear_live()
+        end
+    else
+        manager.clear()
+    end
+end
+
+manager.end_preview = function()
+    if not _preview_backup then
+        return
+    end
+    manager._slots = _preview_backup._slots
+    manager._leaving_slots = _preview_backup._leaving_slots
+    manager._detached_ripples = _preview_backup._detached_ripples
+    manager._pending_queue = _preview_backup._pending_queue
+    manager._pending_count = _preview_backup._pending_count
+    manager._next_spawn_time = _preview_backup._next_spawn_time
+    manager._next_order = _preview_backup._next_order
+    manager._last_kill_time = _preview_backup._last_kill_time
+    manager._natural_fade_start = _preview_backup._natural_fade_start
+    manager._fade_wave_active = _preview_backup._fade_wave_active
+    _preview_backup = nil
+    _settings_force_layout = true
+end
+
 manager.clear = function()
     for i = 1, MAX_SLOTS do reset_slot(manager._slots[i]) end
     for i = 1, MAX_LEAVING_SLOTS do reset_slot(manager._leaving_slots[i]) end
@@ -1614,12 +1686,17 @@ local function trigger_fade_wave(now)
 end
 
 HudHitKillICON.update = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     local step_dt = math.max(tonumber(dt) or 0, 0)
     local settings = refresh_settings_cache()
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    local preview_ok = in_preview and HKS.get_settings_preview_style and HKS.get_settings_preview_style() == "BF5"
     local game_mode_name = Managers.state and Managers.state.game_mode
         and Managers.state.game_mode:game_mode_name()
 
-    if not settings.enabled or settings.style ~= "BF5" or not settings.icon_enabled or game_mode_name == "hub" then
+    if not preview_ok and (not settings.enabled or settings.style ~= "BF5" or not settings.icon_enabled or game_mode_name == "hub") then
         if self._was_active or has_any_work(self._slots, self._leaving_slots) then
             manager.clear()
             clear_all_widgets(self)
@@ -1733,15 +1810,20 @@ HudHitKillICON.update = function(self, dt, t, ui_renderer, render_settings, inpu
 end
 
 HudHitKillICON.draw = function(self, dt, t, ui_renderer, render_settings, input_service)
+    if HKS.should_hud_run and not HKS.should_hud_run(self) then
+        return
+    end
     if not self._has_active_content or not has_any_visual(self._slots, self._leaving_slots) then
         return
     end
+    local in_preview = HKS.is_settings_preview_active and HKS.is_settings_preview_active()
+    local preview_ok = in_preview and HKS.get_settings_preview_style and HKS.get_settings_preview_style() == "BF5"
     local settings = _settings_cache
-    if not settings.enabled or settings.style ~= "BF5" or not settings.icon_enabled then
+    if not preview_ok and (not settings.enabled or settings.style ~= "BF5" or not settings.icon_enabled) then
         return
     end
     local game_mode_name = Managers.state.game_mode and Managers.state.game_mode:game_mode_name()
-    if game_mode_name == "hub" then
+    if not preview_ok and game_mode_name == "hub" then
         return
     end
     HudHitKillICON.super.draw(self, dt, t, ui_renderer, render_settings, input_service)
@@ -1750,9 +1832,12 @@ end
 HudHitKillICON.set_visible = function(self, visible, ui_renderer, use_retained_mode)
     HudHitKillICON.super.set_visible(self, visible, ui_renderer, use_retained_mode)
     if not visible then
-        manager.clear()
-        if HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear then
-            HKS.HitKillBF5Text.clear()
+        local is_preview = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
+        if not is_preview then
+            manager.clear_live()
+            if HKS.HitKillBF5Text and HKS.HitKillBF5Text.clear_live then
+                HKS.HitKillBF5Text.clear_live()
+            end
         end
         clear_all_widgets(self)
         self._was_active = false
@@ -1761,7 +1846,10 @@ HudHitKillICON.set_visible = function(self, visible, ui_renderer, use_retained_m
 end
 
 HudHitKillICON.destroy = function(self, ui_renderer)
-    manager.clear()
+    local is_preview = self._hks_preview_host or (self._parent and self._parent._hks_preview_host)
+    if not is_preview then
+        manager.clear_live()
+    end
     clear_all_widgets(self)
     self._was_active = false
     self._has_active_content = false
