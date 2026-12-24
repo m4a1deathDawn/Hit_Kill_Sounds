@@ -15,6 +15,7 @@ local HIT_GAME_OPTIONS = {
     {text = "CODVG", value = "CODVG"},
     {text = "CODMW2019", value = "CODMW2019"},
     {text = "CODMW3", value = "CODMW3"},
+    {text = "CODMW4", value = "CODMW4"},
     {text = "TheFinals", value = "TheFinals"},
     {text = "Overwatch", value = "Overwatch"},
     {text = "CODWZ", value = "CODWZ"},
@@ -39,6 +40,19 @@ local TIER_KILL_GAME_OPTIONS = {
 for _, opt in ipairs(KILL_GAME_OPTIONS) do
     TIER_KILL_GAME_OPTIONS[#TIER_KILL_GAME_OPTIONS + 1] = {text = opt.text, value = opt.value}
 end
+
+-- 精英 / 专家独立击杀音效的普通/爆头变体策略
+local TIER_KILL_VARIANT_OPTIONS = {
+    {text = "kill_tier_variant_auto", value = "auto"},
+    {text = "kill_tier_variant_normal", value = "normal"},
+    {text = "kill_tier_variant_headshot", value = "headshot"},
+}
+
+-- BF5 击杀图标队列排列方向（默认从右往左；从左往右还原战地5原版）
+local BF5_ICON_FLOW_DIRECTION_OPTIONS = {
+    {text = "bf5_icon_flow_rtl", value = "rtl"},
+    {text = "bf5_icon_flow_ltr", value = "ltr"},
+}
 
 -- BF5 / BF1 击杀图标配色模式（classic = 普通/爆头/Boss；enemy_tier = 造型区分爆头，颜色区分普通/精英/专家/Boss）
 local ICON_COLOR_MODE_OPTIONS = {
@@ -287,6 +301,14 @@ return {
                         tooltip = "ui_desc_hit_volume",
                     },
                     {
+                        setting_id = "hit_sound_cooldown",
+                        type = "numeric",
+                        default_value = 35,
+                        range = {20, 100},
+                        step = 5,
+                        tooltip = "ui_desc_hit_sound_cooldown",
+                    },
+                    {
                         setting_id = "hit_target",
                         type = "dropdown",
                         default_value = "all",
@@ -401,11 +423,25 @@ return {
                         options = copy_options(TIER_KILL_GAME_OPTIONS),
                     },
                     {
+                        setting_id = "kill_elite_sound_variant",
+                        type = "dropdown",
+                        tooltip = "ui_desc_kill_elite_sound_variant",
+                        default_value = "auto",
+                        options = copy_options(TIER_KILL_VARIANT_OPTIONS),
+                    },
+                    {
                         setting_id = "kill_special_game",
                         type = "dropdown",
                         tooltip = "ui_desc_kill_special_game",
                         default_value = "INHERIT",
                         options = copy_options(TIER_KILL_GAME_OPTIONS),
+                    },
+                    {
+                        setting_id = "kill_special_sound_variant",
+                        type = "dropdown",
+                        tooltip = "ui_desc_kill_special_sound_variant",
+                        default_value = "auto",
+                        options = copy_options(TIER_KILL_VARIANT_OPTIONS),
                     },
                     {
                         setting_id = "kill_headshot_use_normal",
@@ -627,6 +663,13 @@ return {
                                 type = "checkbox",
                                 default_value = true,
                                 tooltip = "ui_desc_bf5_boss_icon",
+                            },
+                            {
+                                setting_id = "bf5_icon_flow_direction",
+                                type = "dropdown",
+                                default_value = "rtl",
+                                options = copy_options(BF5_ICON_FLOW_DIRECTION_OPTIONS),
+                                tooltip = "ui_desc_bf5_icon_flow_direction",
                             },
                             {
                                 setting_id = "kill_icon_boss_color_r",

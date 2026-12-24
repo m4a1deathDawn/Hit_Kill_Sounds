@@ -1412,18 +1412,41 @@ local HIT_SOUNDS = {
             "HitSounds/CODMW3/hitsound_MW3.wav",
         },
     },
-    TheFinals = {
+    CODMW4 = {
         normal = {
-            "HitSounds/TheFinals/hitsound_TheFinals_normal2.wav",
-            "HitSounds/TheFinals/hitsound_TheFinals_normal3.wav",
-            "HitSounds/TheFinals/hitsound_TheFinals_normal4.wav",
+            "HitSounds/CODMW4/h_mw4_normal_01.wav",
         },
         headshot = {
-            "HitSounds/TheFinals/hitsound_TheFinals_headshot1.wav",
-            "HitSounds/TheFinals/hitsound_TheFinals_headshot2.wav",
-            "HitSounds/TheFinals/hitsound_TheFinals_headshot3.wav",
-            "HitSounds/TheFinals/hitsound_TheFinals_headshot4.wav",
-            "HitSounds/TheFinals/hitsound_TheFinals_headshot5.wav",
+            "HitSounds/CODMW4/h_mw4_normal_01.wav",
+        },
+    },
+    TheFinals = {
+        normal = {
+            "HitSounds/TheFinals/h_thefinals_normal_base_01.wav",
+            "HitSounds/TheFinals/h_thefinals_normal_base_02.wav",
+            "HitSounds/TheFinals/h_thefinals_normal_base_03.wav",
+            "HitSounds/TheFinals/h_thefinals_normal_base_04.wav",
+            "HitSounds/TheFinals/h_thefinals_normal_base_05.wav",
+            "HitSounds/TheFinals/h_thefinals_normal_base_06.wav",
+        },
+        headshot = {
+            "HitSounds/TheFinals/h_thefinals_headshot_01.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_02.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_03.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_04.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_05.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_06.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_07.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_08.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_09.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_10.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_11.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_12.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_13.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_14.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_15.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_16.wav",
+            "HitSounds/TheFinals/h_thefinals_headshot_17.wav",
         },
     },
     CODBOCW = {
@@ -1623,12 +1646,21 @@ local KILL_SOUNDS = {
             "KillSounds/CODMW3/Killsound_MW3_headshot.wav",
         },
     },
-    TheFinals = {
+    CODMW4 = {
         normal = {
-            "KillSounds/TheFinals/killsound_TheFinals_normal.wav",
+            "KillSounds/CODMW4/k_mw4_normal_01.wav",
         },
         headshot = {
-            "KillSounds/TheFinals/killsound_TheFinals_headshot.wav",
+            "KillSounds/CODMW4/k_mw4_headshot_01.wav",
+        },
+    },
+    TheFinals = {
+        normal = {
+            "KillSounds/TheFinals/k_thefinals_normal_01.wav",
+            "KillSounds/TheFinals/k_thefinals_normal_02.wav",
+        },
+        headshot = {
+            "KillSounds/TheFinals/k_thefinals_headshot_01.wav",
         },
     },
     CODBOCW = {
@@ -1704,8 +1736,8 @@ local KILL_SOUNDS = {
     },
 }
 
--- 命中间隔控制（秒）
-local HIT_COOLDOWN = 0.08
+-- 命中间隔控制（默认 35ms，可通过 hit_sound_cooldown 滑块在 20ms-100ms 间调节）
+local HIT_COOLDOWN_DEFAULT_MS = 35
 local last_hit_time = 0
 
 -- 音效播放通道定义在 player.lua, 通过 HKS.HitKillSoundsPlayer.TRACKS 访问
@@ -1778,6 +1810,7 @@ local function play_kill_sound(is_headshot, is_boss, enemy_tier)
     end
 
     local game = nil
+    local tier_variant = nil
     local use_normal_sound = is_headshot and HKS:get("kill_headshot_use_normal") == true
 
     -- 仅在关闭连杀音效后的常规击杀音路径生效：专家/精英阶层独立音源覆盖（默认 INHERIT 跟随常规）。
@@ -1785,11 +1818,13 @@ local function play_kill_sound(is_headshot, is_boss, enemy_tier)
         local special_game = HKS:get("kill_special_game")
         if type(special_game) == "string" and special_game ~= "" and special_game ~= "INHERIT" then
             game = special_game
+            tier_variant = HKS:get("kill_special_sound_variant") or "auto"
         end
     elseif enemy_tier == "elite" then
         local elite_game = HKS:get("kill_elite_game")
         if type(elite_game) == "string" and elite_game ~= "" and elite_game ~= "INHERIT" then
             game = elite_game
+            tier_variant = HKS:get("kill_elite_sound_variant") or "auto"
         end
     end
 
@@ -1800,8 +1835,18 @@ local function play_kill_sound(is_headshot, is_boss, enemy_tier)
             game = HKS:get("kill_game_normal") or HKS:get("kill_game") or "BF1"
         end
     end
-    local volume = get_kill_volume(is_headshot)
-    local sound_type = is_headshot and not use_normal_sound and "headshot" or "normal"
+
+    local effective_headshot
+    if tier_variant == "normal" then
+        effective_headshot = false
+    elseif tier_variant == "headshot" then
+        effective_headshot = true
+    else
+        effective_headshot = is_headshot and not use_normal_sound
+    end
+
+    local volume = get_kill_volume(effective_headshot)
+    local sound_type = effective_headshot and "headshot" or "normal"
     local sound_file
     if game == "CUSTOM" then
         local custom = HKS.HitKillSoundsCustomAudio
@@ -1820,7 +1865,7 @@ local function play_kill_sound(is_headshot, is_boss, enemy_tier)
     end
 
     if sound_file then
-        local track = is_headshot and not use_normal_sound and TRACKS.KILL_HEADSHOT or TRACKS.KILL_NORMAL
+        local track = effective_headshot and TRACKS.KILL_HEADSHOT or TRACKS.KILL_NORMAL
         local priority
         if is_boss or enemy_tier == "boss" then
             priority = AUDIO_PRIORITY.BOSS
@@ -1833,12 +1878,12 @@ local function play_kill_sound(is_headshot, is_boss, enemy_tier)
         else
             priority = AUDIO_PRIORITY.KILL
         end
-        local sound_kind = is_headshot and "kill_headshot" or "kill_normal"
+        local sound_kind = effective_headshot and "kill_headshot" or "kill_normal"
 
         queue_sound(sound_file, track, volume, priority, sound_kind)
 
         -- BFV 原版爆头双层混音：钢盔穿透瞬态脆响 (headshot1..10) + 低频金属共鸣尾音 (BFV_HEADSHOT_ADD_SOUND)
-        if game == "BFV" and is_headshot and not use_normal_sound and BFV_HEADSHOT_ADD_SOUND then
+        if game == "BFV" and effective_headshot and BFV_HEADSHOT_ADD_SOUND then
             queue_sound(
                 BFV_HEADSHOT_ADD_SOUND,
                 TRACKS.KILL_NORMAL,
@@ -1853,7 +1898,13 @@ end
 
 local function can_play_hit()
     local current_time = Managers.time:time("main")
-    if current_time - last_hit_time >= HIT_COOLDOWN then
+    local cooldown_ms = tonumber(HKS:get("hit_sound_cooldown")) or HIT_COOLDOWN_DEFAULT_MS
+    if cooldown_ms < 20 then
+        cooldown_ms = 20
+    elseif cooldown_ms > 100 then
+        cooldown_ms = 100
+    end
+    if current_time < last_hit_time or current_time - last_hit_time >= (cooldown_ms * 0.001) then
         return true
     end
     return false
@@ -3447,7 +3498,8 @@ local function preview_source_sample(pool, game_key, variant, volume_pct)
         return false
     end
     local resolved = (game_key == "INHERIT" or not game_key) and (HKS:get("kill_game_normal") or "BF1") or game_key
-    local is_hs = variant == "headshot"
+    local is_forced_hs = variant == "headshot_forced"
+    local is_hs = is_forced_hs or variant == "headshot"
     local vol = tonumber(volume_pct) or 100
     local sound_file
 
@@ -3457,7 +3509,10 @@ local function preview_source_sample(pool, game_key, variant, volume_pct)
             sound_file = custom and custom.sample("hit", is_hs, HIT_SOUNDS.BFV)
         else
             local bank = HIT_SOUNDS[resolved]
-            local list = bank and (is_hs and bank.headshot or bank.normal) or (bank and bank.normal)
+            local list = bank and (is_hs and bank.headshot or bank.normal)
+            if not list or #list == 0 then
+                list = bank and bank.normal
+            end
             sound_file = get_random_sound(list)
         end
         if sound_file then
@@ -3466,7 +3521,7 @@ local function preview_source_sample(pool, game_key, variant, volume_pct)
         return false
     end
 
-    local use_normal_sound = is_hs and HKS:get("kill_headshot_use_normal") == true
+    local use_normal_sound = (not is_forced_hs) and is_hs and HKS:get("kill_headshot_use_normal") == true
     local effective_hs = is_hs and not use_normal_sound
 
     if resolved == "CUSTOM" then
@@ -3474,7 +3529,10 @@ local function preview_source_sample(pool, game_key, variant, volume_pct)
         sound_file = custom and custom.sample("kill", effective_hs, KILL_SOUNDS.BFV)
     else
         local bank = KILL_SOUNDS[resolved]
-        local list = bank and (effective_hs and bank.headshot or bank.normal) or (bank and bank.normal)
+        local list = bank and (effective_hs and bank.headshot or bank.normal)
+        if not list or #list == 0 then
+            list = bank and bank.normal
+        end
         sound_file = get_random_sound(list)
     end
     if sound_file then

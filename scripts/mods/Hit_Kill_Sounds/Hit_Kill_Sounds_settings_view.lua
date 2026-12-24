@@ -16,7 +16,7 @@ local Defs = HKS.HitKillSoundsSettingsViewDefs
 
 local COLORS = Defs.COLORS
 local LAYOUT = Defs.LAYOUT
-local MOD_VERSION = "v1.6.3"
+local MOD_VERSION = "v1.6.4"
 local MOD_AUTHOR = "m4a1_death-Dawn"
 local FONT_PREVIEW_TARGETS = {
     {id = "bf4", loc = "ui_font_prev_bf4", tab = "bf4_feed", sub = "BF5"},
@@ -849,11 +849,22 @@ HitKillSoundsSettingsView._bind_row_item = function(self, entry)
             if item.id == "kill_icon_style" or item.id == "killstreak_sound_style" then
                 self:_rebuild_settings_list(false)
             end
-            if item.id == "kill_icon_style" or item.id == "bf5_icon_color_mode" or item.id == "bf1_icon_color_mode"
+            if item.id == "kill_icon_style" or item.id == "bf5_icon_color_mode" or item.id == "bf5_icon_flow_direction"
+                or item.id == "bf1_icon_color_mode"
                 or item.id == "bf1_display_mode" or item.id == "bf1_value_mode" or item.id == "bf1_victim_color_mode"
                 or item.id == "valorant_emblem_style" or item.id == "hitmarker_style" or item.id == "hitmarker_animation_mode"
                 or item.id == "bf4_feed_direction" or item.id == "bf4_feed_kill_line_mode" then
                 Preview.trigger_event(self:_pick_smart_event(), false, {keep_streak = true, bypass_filter = true})
+            elseif item.id == "kill_elite_sound_variant" or item.id == "kill_special_sound_variant" then
+                local src_key = item.id == "kill_elite_sound_variant" and "kill_elite_game" or "kill_special_game"
+                local src = get_setting(src_key)
+                if type(src) == "string" and src ~= "" and src ~= "INHERIT" then
+                    local next_mode = opts[next_i].value
+                    local is_hs_mode = next_mode == "headshot"
+                    local preview_variant = is_hs_mode and "headshot_forced" or "normal"
+                    local vol = is_hs_mode and get_setting("kill_headshot_volume") or get_setting("kill_volume")
+                    Preview.preview_source_sample("kill", src, preview_variant, vol)
+                end
             elseif item.id == "font_bf4_style" then
                 self._font_preview_target = "bf4"
                 self:_sync_font_tab_context()
@@ -877,9 +888,22 @@ HitKillSoundsSettingsView._bind_row_item = function(self, entry)
             self:_open_audio_picker_modal(item)
         end
         c.play_hotspot.pressed_callback = function()
+            local src = get_setting(item.id)
+            local variant = item.variant or "normal"
+            local use_hs_vol = variant == "headshot"
+            if item.variant_setting_id and type(src) == "string" and src ~= "" and src ~= "INHERIT" then
+                local mode = get_setting(item.variant_setting_id)
+                if mode == "headshot" then
+                    variant = "headshot_forced"
+                    use_hs_vol = true
+                elseif mode == "normal" then
+                    variant = "normal"
+                    use_hs_vol = false
+                end
+            end
             local vol = item.pool == "hit" and get_setting("hit_volume")
-                or (item.variant == "headshot" and get_setting("kill_headshot_volume") or get_setting("kill_volume"))
-            Preview.preview_source_sample(item.pool, get_setting(item.id), item.variant, vol)
+                or (use_hs_vol and get_setting("kill_headshot_volume") or get_setting("kill_volume"))
+            Preview.preview_source_sample(item.pool, src, variant, vol)
         end
     elseif item.type == "color" then
         local expanded = (self._expanded_color_id == item.id)
@@ -1182,15 +1206,27 @@ HitKillSoundsSettingsView._open_audio_picker_modal = function(self, item)
         widget.offset[2] = 92 + row * (card_h + 10)
         widget.content.label = Schema.get_source_label(src)
         widget.content.is_selected = (src == cur_val)
+        local variant = item.variant or "normal"
+        local use_hs_vol = variant == "headshot"
+        if item.variant_setting_id and src ~= "INHERIT" then
+            local mode = get_setting(item.variant_setting_id)
+            if mode == "headshot" then
+                variant = "headshot_forced"
+                use_hs_vol = true
+            elseif mode == "normal" then
+                variant = "normal"
+                use_hs_vol = false
+            end
+        end
         local vol = item.pool == "hit" and get_setting("hit_volume")
-            or (item.variant == "headshot" and get_setting("kill_headshot_volume") or get_setting("kill_volume"))
+            or (use_hs_vol and get_setting("kill_headshot_volume") or get_setting("kill_volume"))
         widget.content.select_hotspot.pressed_callback = function()
             self:_set_setting(item.id, src)
-            Preview.preview_source_sample(item.pool, src, item.variant, vol)
+            Preview.preview_source_sample(item.pool, src, variant, vol)
             self:_close_modal()
         end
         widget.content.play_hotspot.pressed_callback = function()
-            Preview.preview_source_sample(item.pool, src, item.variant, vol)
+            Preview.preview_source_sample(item.pool, src, variant, vol)
         end
         self._modal_widgets[#self._modal_widgets + 1] = widget
     end

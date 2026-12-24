@@ -75,6 +75,7 @@ local _settings_cache = {
     icon_enabled = true,
     icon_color_mode = "classic",
     boss_icon_enabled = true,
+    flow_direction = "rtl",
     text_enabled = true,
     hit_score_enabled = true,
     text_scale = 1.0,
@@ -123,6 +124,7 @@ local function refresh_settings_cache()
     c.icon_enabled = HKS:get("kill_icon_enabled") == true
     c.icon_color_mode = HKS:get("bf5_icon_color_mode") == "enemy_tier" and "enemy_tier" or "classic"
     c.boss_icon_enabled = HKS:get("bf5_boss_icon_enabled") ~= false
+    c.flow_direction = HKS:get("bf5_icon_flow_direction") == "ltr" and "ltr" or "rtl"
     c.text_enabled = HKS:get("bf5_text_feedback_enabled") ~= false
     c.hit_score_enabled = HKS:get("bf5_hit_score_enabled") ~= false
     c.text_scale = math.max(0.5, math.min(1.5, (tonumber(HKS:get("bf5_text_scale")) or 100) / 100))
@@ -200,6 +202,7 @@ local function new_slot()
         order = 0,
         leaving = false,
         leave_mode = "overflow",
+        leave_dir = 1,
         leaving_start_time = 0,
         leave_duration = OVERFLOW_LEAVE_DURATION,
         fade_start_time = nil,
@@ -225,6 +228,7 @@ local function reset_slot(slot)
     slot.order = 0
     slot.leaving = false
     slot.leave_mode = "overflow"
+    slot.leave_dir = 1
     slot.leaving_start_time = 0
     slot.leave_duration = OVERFLOW_LEAVE_DURATION
     slot.fade_start_time = nil
@@ -455,8 +459,9 @@ local function recompute_targets(settings)
     local max_row_width = screen_width * MAX_ROW_WIDTH_RATIO
     local spacing = count > 1 and math.min(base_spacing, max_row_width / (count - 1)) or base_spacing
 
+    local dir = ((settings and settings.flow_direction) or _settings_cache.flow_direction) == "ltr" and -1 or 1
     for index = 1, count do
-        active[index].target_x = base_x + (index - (count + 1) * 0.5) * spacing
+        active[index].target_x = base_x + dir * (index - (count + 1) * 0.5) * spacing
     end
     return count
 end
@@ -599,6 +604,7 @@ local function copy_leaving_slot(source, now, leave_mode)
     destination.active = true
     destination.leaving = true
     destination.leave_mode = leave_mode or "overflow"
+    destination.leave_dir = _settings_cache.flow_direction == "ltr" and -1 or 1
     destination.is_headshot = source.is_headshot
     destination.is_boss = source.is_boss == true
     destination.enemy_tier = source.enemy_tier or "normal"
@@ -637,7 +643,8 @@ local function update_leaving_slot_state(slot, now, size_scale)
         slot.render_scale = (slot.fade_start_scale or 1) * (1 - 0.16 * leave_t)
     else
         local eased = 1 - (1 - leave_t) ^ 3
-        slot.current_x = slot.target_x - LEAVE_OFFSET * (size_scale or 1) * eased
+        local leave_dir = slot.leave_dir or 1
+        slot.current_x = slot.target_x - leave_dir * LEAVE_OFFSET * (size_scale or 1) * eased
         slot.render_alpha = (slot.fade_start_alpha or 1) * (1 - leave_t)
         slot.render_scale = (slot.fade_start_scale or 1) * (1 - 0.15 * leave_t)
     end
@@ -784,8 +791,9 @@ local function spawn_slot_now(is_headshot, is_boss, enemy_tier, now, settings)
     manager._fade_wave_active = false
 
     local active_count = recompute_targets(settings)
+    local dir = (settings and settings.flow_direction or _settings_cache.flow_direction) == "ltr" and -1 or 1
     local slide_offset = (active_count > 1 or has_leaving_slots()) and (28 * size_scale) or 0
-    slot.current_x = slot.target_x + slide_offset
+    slot.current_x = slot.target_x + dir * slide_offset
 end
 
 local function drain_pending_queue(now, settings)

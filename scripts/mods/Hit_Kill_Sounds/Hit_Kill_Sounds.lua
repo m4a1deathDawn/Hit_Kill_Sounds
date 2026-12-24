@@ -555,6 +555,7 @@ local icon_counter_reset_settings = {
     kill_icon_special_color_g = true,
     kill_icon_special_color_b = true,
     bf5_boss_icon_enabled = true,
+    bf5_icon_flow_direction = true,
     kill_icon_boss_color_r = true,
     kill_icon_boss_color_g = true,
     kill_icon_boss_color_b = true,
