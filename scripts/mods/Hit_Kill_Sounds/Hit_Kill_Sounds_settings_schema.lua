@@ -5,19 +5,19 @@ local Schema = {}
 
 local HIT_SOURCES = {
     "BF1", "BF2042", "BF6", "BFV", "CODBO6", "CODBO4", "CODBO7", "CODBOClassic",
-    "CODBOCW", "CODVG", "CODMW2019", "CODMW3", "TheFinals", "Overwatch",
+    "CODBOCW", "CODVG", "CODMW2019", "CODMW3", "CODMW4", "TheFinals", "Overwatch",
     "CODWZ", "CODWZ2", "DeltaForce", "APEX", "CUSTOM",
 }
 
 local KILL_SOURCES = {
     "BF1", "BF2042", "BF6", "BFV", "CODBO6", "CODBO4", "CODBO7",
-    "CODBOCW", "CODVG", "CODMW2019", "CODMW3", "TheFinals", "Overwatch",
+    "CODBOCW", "CODVG", "CODMW2019", "CODMW3", "CODMW4", "TheFinals", "Overwatch",
     "CODWZ", "CODWZ2", "DeltaForce", "APEX", "CUSTOM",
 }
 
 local TIER_KILL_SOURCES = {
     "INHERIT", "BF1", "BF2042", "BF6", "BFV", "CODBO6", "CODBO4", "CODBO7",
-    "CODBOCW", "CODVG", "CODMW2019", "CODMW3", "TheFinals", "Overwatch",
+    "CODBOCW", "CODVG", "CODMW2019", "CODMW3", "CODMW4", "TheFinals", "Overwatch",
     "CODWZ", "CODWZ2", "DeltaForce", "APEX", "CUSTOM",
 }
 
@@ -35,6 +35,17 @@ local TARGET_OPTIONS = {
 local ICON_COLOR_MODE_OPTIONS = {
     {value = "classic", loc = "icon_color_mode_classic"},
     {value = "enemy_tier", loc = "icon_color_mode_enemy_tier"},
+}
+
+local TIER_KILL_VARIANT_OPTIONS = {
+    {value = "auto", loc = "kill_tier_variant_auto"},
+    {value = "normal", loc = "kill_tier_variant_normal"},
+    {value = "headshot", loc = "kill_tier_variant_headshot"},
+}
+
+local BF5_ICON_FLOW_OPTIONS = {
+    {value = "rtl", loc = "bf5_icon_flow_rtl"},
+    {value = "ltr", loc = "bf5_icon_flow_ltr"},
 }
 
 local KILL_ICON_STYLE_OPTIONS = {
@@ -163,6 +174,7 @@ local DEFAULTS = {
 
     hit_sound_enabled = true,
     hit_volume = 100,
+    hit_sound_cooldown = 35,
     hit_target = "all",
     hit_game_normal = "BF1",
     hit_headshot_game = "BF1",
@@ -185,7 +197,9 @@ local DEFAULTS = {
     kill_headshot_game = "BF1",
     kill_headshot_use_normal = false,
     kill_elite_game = "INHERIT",
+    kill_elite_sound_variant = "auto",
     kill_special_game = "INHERIT",
+    kill_special_sound_variant = "auto",
     kill_melee_sound_enabled = true,
     kill_dot = true,
     companion_kill_sound_enabled = true,
@@ -199,6 +213,7 @@ local DEFAULTS = {
 
     bf5_icon_color_mode = "classic",
     bf5_boss_icon_enabled = true,
+    bf5_icon_flow_direction = "rtl",
     kill_icon_transparency = 100,
     kill_icon_normal_color_r = 255, kill_icon_normal_color_g = 255, kill_icon_normal_color_b = 255,
     kill_icon_headshot_color_r = 255, kill_icon_headshot_color_g = 140, kill_icon_headshot_color_b = 20,
@@ -300,7 +315,9 @@ local STYLE_PRESETS = {
             kill_headshot_game = "BFV",
             kill_headshot_use_normal = false,
             kill_elite_game = "INHERIT",
+            kill_elite_sound_variant = "auto",
             kill_special_game = "INHERIT",
+            kill_special_sound_variant = "auto",
             kill_icon_enabled = true,
             kill_icon_style = "BF5",
             bf5_icon_color_mode = "classic",
@@ -332,7 +349,9 @@ local STYLE_PRESETS = {
             kill_headshot_game = "BF1",
             kill_headshot_use_normal = false,
             kill_elite_game = "INHERIT",
+            kill_elite_sound_variant = "auto",
             kill_special_game = "INHERIT",
+            kill_special_sound_variant = "auto",
             kill_icon_enabled = true,
             kill_icon_style = "BF1",
             bf1_display_mode = "banner",
@@ -480,6 +499,10 @@ local function fmt_int(v)
     return tostring(math.floor((tonumber(v) or 0) + 0.5))
 end
 
+local function fmt_ms(v)
+    return string.format("%dms", math.floor((tonumber(v) or 35) + 0.5))
+end
+
 local function make_color_item(id, r_id, g_id, b_id, label_loc, desc_loc, preview_event, is_hm, dim_fn)
     return {
         id = id,
@@ -565,6 +588,7 @@ local CATEGORIES = {
                 items = {
                     {id = "hit_sound_enabled", type = "toggle", label_loc = "hit_sound_enabled", desc_loc = "ui_desc_hit_sound_enabled", dim_if = is_master_off},
                     {id = "hit_volume", type = "slider", min = 0, max = 100, step = 5, format = fmt_pct, label_loc = "hit_volume", desc_loc = "ui_desc_hit_volume", dim_if = is_hit_off},
+                    {id = "hit_sound_cooldown", type = "slider", min = 20, max = 100, step = 5, format = fmt_ms, label_loc = "hit_sound_cooldown", desc_loc = "ui_desc_hit_sound_cooldown", dim_if = is_hit_off},
                     {id = "hit_target", type = "segment", options = TARGET_OPTIONS, label_loc = "hit_target", desc_loc = "ui_desc_hit_target", dim_if = is_hit_off},
                 },
             },
@@ -663,14 +687,32 @@ local CATEGORIES = {
                         end,
                     },
                     {
-                        id = "kill_elite_game", type = "audio_source", pool = "kill", variant = "normal", sources = TIER_KILL_SOURCES,
+                        id = "kill_elite_game", type = "audio_source", pool = "kill", variant = "normal",
+                        variant_setting_id = "kill_elite_sound_variant", sources = TIER_KILL_SOURCES,
                         label_loc = "kill_elite_game", desc_loc = "ui_desc_kill_elite_game",
                         dim_if = function() return is_kill_off() or is_streak_sound_active() end,
                     },
                     {
-                        id = "kill_special_game", type = "audio_source", pool = "kill", variant = "normal", sources = TIER_KILL_SOURCES,
+                        id = "kill_elite_sound_variant", type = "segment", options = TIER_KILL_VARIANT_OPTIONS,
+                        label_loc = "kill_elite_sound_variant", desc_loc = "ui_desc_kill_elite_sound_variant",
+                        dim_if = function()
+                            local src = get_val("kill_elite_game")
+                            return is_kill_off() or is_streak_sound_active() or src == nil or src == "" or src == "INHERIT"
+                        end,
+                    },
+                    {
+                        id = "kill_special_game", type = "audio_source", pool = "kill", variant = "normal",
+                        variant_setting_id = "kill_special_sound_variant", sources = TIER_KILL_SOURCES,
                         label_loc = "kill_special_game", desc_loc = "ui_desc_kill_special_game",
                         dim_if = function() return is_kill_off() or is_streak_sound_active() end,
+                    },
+                    {
+                        id = "kill_special_sound_variant", type = "segment", options = TIER_KILL_VARIANT_OPTIONS,
+                        label_loc = "kill_special_sound_variant", desc_loc = "ui_desc_kill_special_sound_variant",
+                        dim_if = function()
+                            local src = get_val("kill_special_game")
+                            return is_kill_off() or is_streak_sound_active() or src == nil or src == "" or src == "INHERIT"
+                        end,
                     },
                 },
             },
@@ -712,6 +754,7 @@ local CATEGORIES = {
                         items = {
                             {id = "bf5_icon_color_mode", type = "segment", options = ICON_COLOR_MODE_OPTIONS, label_loc = "bf5_icon_color_mode", desc_loc = "icon_color_mode_tooltip", dim_if = is_icon_off},
                             {id = "bf5_boss_icon_enabled", type = "toggle", label_loc = "bf5_boss_icon_enabled", desc_loc = "ui_desc_bf5_boss_icon", dim_if = is_icon_off},
+                            {id = "bf5_icon_flow_direction", type = "segment", options = BF5_ICON_FLOW_OPTIONS, label_loc = "bf5_icon_flow_direction", desc_loc = "ui_desc_bf5_icon_flow_direction", dim_if = is_icon_off},
                         },
                     },
                     {

@@ -32,13 +32,13 @@ AudioBackend.PRIORITY = {
 
 -- The queue and voice limits are deliberately small. They protect the native player from
 -- a same-frame burst without turning short feedback sounds into a long delayed backlog.
-local MAX_PENDING_QUEUE = 10
+local MAX_PENDING_QUEUE = 16
 local MAX_PENDING_AGE = 0.12
-local MAX_DISPATCH_PER_UPDATE = 2
-local MIN_DISPATCH_INTERVAL = 0.03
-local MAX_ACTIVE_VOICES = 10
-local MAX_ACTIVE_HIT_VOICES = 5
-local MAX_ACTIVE_KILL_VOICES = 5
+local MAX_DISPATCH_PER_UPDATE = 3
+local MIN_DISPATCH_INTERVAL = 0.02
+local MAX_ACTIVE_VOICES = 20
+local MAX_ACTIVE_HIT_VOICES = 10
+local MAX_ACTIVE_KILL_VOICES = 10
 local MAX_VOICE_AGE = 8
 local VOICE_REPLACE_FADE_OUT = 0.025
 
@@ -667,7 +667,7 @@ AudioBackend.update = function(dt)
     local dispatched = 0
     now = current_main_time()
 
-    if not (last_dispatch_time and now - last_dispatch_time < MIN_DISPATCH_INTERVAL) then
+    if not (last_dispatch_time and now >= last_dispatch_time and now - last_dispatch_time < MIN_DISPATCH_INTERVAL) then
         while dispatched < MAX_DISPATCH_PER_UPDATE and #pending_queue > 0 do
             local request_index = find_next_pending_index()
             if not request_index then

@@ -4,8 +4,8 @@ return {
         ["zh-cn"] = "命中/击杀音效",
     },
     mod_description = {
-        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, custom Slug HUD fonts, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.3{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
-        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、自定义 Slug 战地风格字体、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.3{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
+        en = "Play hit and kill sounds from different games when hitting or killing enemies in Darktide. Also supports custom hitmarkers, kill icons, custom Slug HUD fonts, UserAudio playlist-based Custom Audio Packs and optional hub BGM.\n\n{#color(0,255,0)}Version v1.6.4{#reset()}  {#color(255,255,0)}Author: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}Special thanks to EBuyToDeep for the external audio player solution! Thanks to deluxghost for the SimpleAudio + SimpleAssets solution!{#reset()}",
+        ["zh-cn"] = "在暗潮中命中或击杀敌人时，播放来自不同游戏的命中和击杀音效，并支持自定义击中反馈、击杀图标、自定义 Slug 战地风格字体、UserAudio 播放清单自定义音频包与可选大厅 BGM。\n\n{#color(0,255,0)}版本 v1.6.4{#reset()}  {#color(255,255,0)}作者: m4a1_death-Dawn{#reset()}\n{#color(0,102,255)}感谢 EBuyToDeep 提供的外部音频播放器方案！感谢 deluxghost 提供的 SimpleAudio + SimpleAssets 方案！{#reset()}",
     },
     -- 主开关
     enabled = {
@@ -705,6 +705,10 @@ return {
     CODMW3 = {
         en = "Call of Duty: MW 3",
         ["zh-cn"] = "使命召唤：现代战争3",
+    },
+    CODMW4 = {
+        en = "Call of Duty: MW 4",
+        ["zh-cn"] = "使命召唤：现代战争4",
     },
     TheFinals = {
         en = "The Finals",
@@ -1876,12 +1880,12 @@ return {
         ["zh-cn"] = "筛选触发命中音效的敌人阶层：全部敌人、仅精英、仅专家，或仅精英/专家/Boss。",
     },
     ui_desc_hit_game_normal = {
-        en = "Audio source played on non-weakspot ranged hits. Supports 18 built-in game packs plus Custom (UserAudio/Hit/playlist.txt).",
-        ["zh-cn"] = "远程普通命中（非弱点）时播放的音源。支持 18 款内置游戏音效包及自定义音频（UserAudio/Hit/playlist.txt）。",
+        en = "Audio source played on non-weakspot ranged hits. Supports 19 built-in game packs plus Custom (UserAudio/Hit/playlist.txt).",
+        ["zh-cn"] = "远程普通命中（非弱点）时播放的音源。支持 19 款内置游戏音效包及自定义音频（UserAudio/Hit/playlist.txt）。",
     },
     ui_desc_hit_headshot_game = {
-        en = "Audio source played on ranged weakspot (headshot) hits. Supports 18 built-in packs plus Custom (falls back to Custom normal, then BFV).",
-        ["zh-cn"] = "远程弱点（爆头）命中时播放的音源。支持 18 款内置音效包与自定义音频（无爆头池时依次回退自定义普通与 BFV）。",
+        en = "Audio source played on ranged weakspot (headshot) hits. Supports 19 built-in packs plus Custom (falls back to Custom normal, then BFV).",
+        ["zh-cn"] = "远程弱点（爆头）命中时播放的音源。支持 19 款内置音效包与自定义音频（无爆头池时依次回退自定义普通与 BFV）。",
     },
     ui_desc_hit_melee = {
         en = "Enable Mod hit sounds for melee attacks. Turn off if you only want custom hit audio on ranged weapons.",
@@ -2431,5 +2435,58 @@ return {
     hud_draw_layer_topmost = {
         en = "HUD Topmost (960)",
         ["zh-cn"] = "HUD 置顶 (960)",
+    },
+    -- v1.6.4 新增选项
+    hit_sound_cooldown = {
+        en = "Hit Sound Cooldown (ms)",
+        ["zh-cn"] = "命中音效冷却（毫秒）",
+    },
+    ui_desc_hit_sound_cooldown = {
+        en = "Minimum interval between Mod hit sounds (20–100 ms, default 35 ms). Lower values let high-ROF weapons like Recon Lasguns trigger on every shot; raise it if long-tail hit sounds feel busy.",
+        ["zh-cn"] = "两次命中音效之间的最小触发间隔（20–100 毫秒，默认 35 毫秒）。调低可让侦察激光枪等高射速武器每发均响；若使用长尾命中音觉得偏吵可适当调高。",
+    },
+    kill_elite_sound_variant = {
+        en = "Elite Kill Sound Variant",
+        ["zh-cn"] = "精英击杀音效变体",
+    },
+    kill_special_sound_variant = {
+        en = "Special Kill Sound Variant",
+        ["zh-cn"] = "专家击杀音效变体",
+    },
+    kill_tier_variant_auto = {
+        en = "Auto (Normal / Headshot)",
+        ["zh-cn"] = "自动区分（普通/爆头）",
+    },
+    kill_tier_variant_normal = {
+        en = "Normal Kill Only",
+        ["zh-cn"] = "仅普通击杀音",
+    },
+    kill_tier_variant_headshot = {
+        en = "Headshot Kill Only",
+        ["zh-cn"] = "仅爆头击杀音",
+    },
+    ui_desc_kill_elite_sound_variant = {
+        en = "Variant policy when a dedicated Elite Kill Sound Source is active: Auto follows normal/headshot hits, or lock it to Normal Kill Only / Headshot Kill Only (headshot mode uses Headshot Kill Volume and BFV headshot tail).",
+        ["zh-cn"] = "启用精英敌人专属击杀音源时的变体策略：自动按普通/爆头区分，或固定为仅普通击杀音 / 仅爆头击杀音（仅爆头模式同步使用爆头击杀音量与 BFV 爆头尾音）。",
+    },
+    ui_desc_kill_special_sound_variant = {
+        en = "Variant policy when a dedicated Specialist Kill Sound Source is active: Auto follows normal/headshot hits, or lock it to Normal Kill Only / Headshot Kill Only (headshot mode uses Headshot Kill Volume and BFV headshot tail).",
+        ["zh-cn"] = "启用专家敌人专属击杀音源时的变体策略：自动按普通/爆头区分，或固定为仅普通击杀音 / 仅爆头击杀音（仅爆头模式同步使用爆头击杀音量与 BFV 爆头尾音）。",
+    },
+    bf5_icon_flow_direction = {
+        en = "Icon Queue Direction",
+        ["zh-cn"] = "击杀图标排列方向",
+    },
+    bf5_icon_flow_rtl = {
+        en = "Right to Left (Default)",
+        ["zh-cn"] = "从右往左（默认）",
+    },
+    bf5_icon_flow_ltr = {
+        en = "Left to Right (BFV)",
+        ["zh-cn"] = "从左往右（战地5原版）",
+    },
+    ui_desc_bf5_icon_flow_direction = {
+        en = "Horizontal queue direction for BFV kill icons. Right to Left keeps the mod's classic layout; Left to Right restores Battlefield V's original left-to-right flow.",
+        ["zh-cn"] = "战地 5 击杀图标队列的水平流动方向。默认「从右往左」保留本 Mod 经典布局；「从左往右」还原战地 5 原版从左向右推入动画。",
     },
 }
